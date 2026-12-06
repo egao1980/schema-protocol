@@ -319,3 +319,60 @@
              (schema-unknown-format (c) c))))
     (ok (typep e 'schema-unknown-format))
     (ok (eq :avro (schema-unknown-format-format e)))))
+
+;;; #13: an instance of an unrelated schema is not valid for the requested one.
+(deftest instance-validation-checks-requested-class
+  (defschema %ic-a ()
+    (n integer :default 0))
+  (defschema %ic-b ()
+    (s string :default ""))
+  (defschema %ic-a2 (%ic-a)
+    (m integer :default 0))
+  (let ((b (make-instance '%ic-b :s "x"))
+        (a2 (make-instance '%ic-a2 :n 1 :m 2)))
+    (testing "unrelated class is rejected"
+      (ok (signals (validate '%ic-a b) 'schema-validation-error))
+      (ng (validp '%ic-a b))
+      (ok (signals (parse '%ic-a b) 'schema-validation-error))
+      (let ((issues (%issues (lambda () (validate '%ic-a b)))))
+        (ok (= 1 (length issues)))
+        (ok (null (schema-issue-path (first issues))))))
+    (testing "subclass instance is accepted"
+      (ok (eq a2 (validate '%ic-a a2)))
+      (ok (validp '%ic-a a2))
+      (ok (eq a2 (parse '%ic-a a2))))
+    (testing "nested field rejects an unrelated instance"
+      (defschema %ic-outer ()
+        (inner %ic-a))
+      (ok (signals (parse '%ic-outer (%ht "inner" b)) 'schema-validation-error)))))
+
+;;; #14: field length constraints apply to the container, not to each element.
+(defun %all-lower-p (s) (every #'lower-case-p s))
+
+(deftest array-length-applies-to-container
+  (defschema %al-1 ()
+    (names (vector string) :min-length 2 :max-length 3))
+  (defschema %al-2 ()
+    (names (list string) :min-length 2))
+  (defschema %al-3 ()
+    (tags (vector string) :pattern %all-lower-p))
+  (defschema %al-4 ()
+    (grid (vector (vector integer)) :min-length 2))
+  (testing "valid two-element vector"
+    (ok (equalp #("a" "b") (slot-value (parse '%al-1 (%ht "names" #("a" "b"))) 'names)))
+    (ok (equal '("a" "b") (slot-value (parse '%al-2 (%ht "names" '("a" "b"))) 'names))))
+  (testing "undersized and oversized vectors"
+    (let ((issues (%issues (lambda () (parse '%al-1 (%ht "names" #("abc")))))))
+      (ok (= 1 (length issues)))
+      (ok (equal '("names") (schema-issue-path (first issues)))))
+    (ok (signals (parse '%al-1 (%ht "names" #("a" "b" "c" "d"))) 'schema-validation-error)))
+  (testing "element scalar constraints still apply per element"
+    (ok (parse '%al-3 (%ht "tags" #("ab" "cd"))))
+    (let ((issues (%issues (lambda () (parse '%al-3 (%ht "tags" #("ab" "C1")))))))
+      (ok (= 1 (length issues)))
+      (ok (equal '("tags" 1) (schema-issue-path (first issues))))))
+  (testing "inner sequences do not inherit the outer length"
+    (ok (parse '%al-4 (%ht "grid" #(#(1) #(2 3))))))
+  (testing "instance validation checks the container length"
+    (ok (validp '%al-1 (make-instance '%al-1 :names #("a" "b"))))
+    (ng (validp '%al-1 (make-instance '%al-1 :names #("a"))))))

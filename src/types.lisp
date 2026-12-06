@@ -125,19 +125,21 @@
     (t (error 'schema-error
               :message (format nil ":pattern must be a function designator, got ~S" pattern)))))
 
-(defun check-constraints (slot value)
+(defun check-constraints (slot value &key (lengths t))
+  "Messages for SLOT constraints VALUE breaks. LENGTHS NIL skips :MIN-LENGTH / :MAX-LENGTH
+   (they belong to the container of a sequence field, not its elements)."
   (let ((issues '()))
     (flet ((fail (msg)
              (push msg issues)))
       (when (stringp value)
-        (unless (%length-ok value (slot-min-length slot) (slot-max-length slot))
+        (unless (or (not lengths) (%length-ok value (slot-min-length slot) (slot-max-length slot)))
           (fail (format nil "string length not in [~A,~A]"
                         (slot-min-length slot) (slot-max-length slot))))
         (unless (check-format (slot-format slot) value)
           (fail (format nil "failed format ~S" (slot-format slot))))
         (unless (check-pattern (slot-pattern slot) value)
           (fail "failed pattern")))
-      (when (or (vectorp value) (listp value))
+      (when (and lengths (or (vectorp value) (listp value)))
         (unless (stringp value)
           (unless (%length-ok value (slot-min-length slot) (slot-max-length slot))
             (fail (format nil "sequence length not in [~A,~A]"
