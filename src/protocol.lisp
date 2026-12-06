@@ -3,6 +3,8 @@
 (defvar *schema-issues* nil)
 (defvar *schema-path* nil)
 (defvar *schema-collecting* nil)
+(defvar *schema-element* nil
+  "True while parsing the elements of a sequence field: its length limits are not reapplied.")
 
 (defun slot-is-required-p (slot)
   (cond
@@ -143,17 +145,18 @@
                                :value value
                                :slot (and slot (slot-definition-name slot)))
                  (return-from parse-seq value)))))
-    (when slot
+    ;; Field lengths bound the outermost container only.
+    (when (and slot (not *schema-element*))
       (dolist (msg (check-constraints slot seq))
         (record-issue path msg :value seq :slot (slot-definition-name slot))))
     (if (null elt)
         seq
-        (let ((out (map (if (eq kind :list) 'list 'vector)
-                        (lambda (item i)
-                          (parse-value elt item schema slot (append path (list i)) :coerce coerce))
-                        seq
-                        (loop for i from 0 below (length seq) collect i))))
-          out))))
+        (let ((*schema-element* t))
+          (map (if (eq kind :list) 'list 'vector)
+               (lambda (item i)
+                 (parse-value elt item schema slot (append path (list i)) :coerce coerce))
+               seq
+               (loop for i from 0 below (length seq) collect i))))))
 
 (defun schema-tag (class)
   (let ((class (schema-of class)))
@@ -257,7 +260,8 @@
      (validate spec value)
      value)
     (t
-     (let ((*schema-path* (append *schema-path* (normalize-path path))))
+     (let ((*schema-path* (append *schema-path* (normalize-path path)))
+           (*schema-element* nil))
        (parse spec value :coerce coerce :extra extra)))))
 
 (defun %enum-conjunct (spec)
@@ -334,7 +338,7 @@
                     :slot (and slot (slot-definition-name slot)))
       (return-from parse-value value))
     (when (and slot (not (member kind '(:or :vector :list :sequence :nested))))
-      (dolist (msg (check-constraints slot value))
+      (dolist (msg (check-constraints slot value :lengths (not *schema-element*)))
         (record-issue path msg :value value :slot (slot-definition-name slot)))
       (validate-field (class-name (schema-of schema))
                       (slot-definition-name slot)
@@ -462,8 +466,10 @@
                     (let ((*schema-path* (append *schema-path* path)))
                       (%validate-instance v))))
                  ((:vector :list :sequence)
-                  (unless (schema-typep v spec)
-                    (record-issue path (format nil "expected ~S" spec) :value v :slot name))
+                  (if (schema-typep v spec)
+                      (dolist (msg (check-constraints slot v))
+                        (record-issue path msg :value v :slot name))
+                      (record-issue path (format nil "expected ~S" spec) :value v :slot name))
                   (let ((elt (sequence-element-type spec slot)))
                     (when (and elt (nested-schema-type-p elt))
                       (loop for item across (coerce v 'vector)
@@ -484,13 +490,23 @@
   (cond
     ((and (typep value 'standard-object)
           (schema-class-p (class-of value)))
-     (if *schema-collecting*
-         (%validate-instance value)
-         (let ((*schema-collecting* t)
-               (*schema-issues* nil)
-               (*schema-path* nil))
-           (prog1 (%validate-instance value)
-             (%raise-issues)))))
+     (flet ((check ()
+              ;; An instance must be of SCHEMA or a subclass before its slots count.
+              (let ((class (schema-of schema)))
+                (if (typep value class)
+                    (%validate-instance value)
+                    (progn
+                      (record-issue nil (format nil "expected an instance of ~S, got ~S"
+                                                (class-name class) (type-of value))
+                                    :value value)
+                      value)))))
+       (if *schema-collecting*
+           (check)
+           (let ((*schema-collecting* t)
+                 (*schema-issues* nil)
+                 (*schema-path* nil))
+             (prog1 (check)
+               (%raise-issues))))))
     (t
      (parse schema value :coerce coerce :extra extra :format format))))
 

@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.2.1** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.2.3** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -75,6 +75,10 @@ Pydantic is the *feature checklist* (nested models, validators, computed fields,
 **Coercion is opt-in** (`:coerce t`) plus `coerce-field` methods. Restarts: `use-value`, `skip-field`, `use-default` around each field.
 
 **Pattern** is a function designator, not a regex string.
+
+**Sequence fields:** `:min-length` / `:max-length` bound the container (JSON Schema `minItems` / `maxItems`). `:pattern`, `:format`, `:minimum` / `:maximum` apply to each element.
+
+**Instances:** `validate` / `validp` / `parse` accept an instance only if it is of the requested schema class or a subclass.
 
 **Extras** (`:extra :allow`, inherited): leftover keys live in `schema-extras` as an equal hash-table (or `:as :alist`). Same bag is merged back on `dump`. `:ignore` drops them; `:forbid` (default) errors. `make-instance` leftover initargs go in the bag. Slot `:aliases` are consumed and never leak into extras.
 
