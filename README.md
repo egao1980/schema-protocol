@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.2.3** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.2.4** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -107,6 +107,8 @@ Pydantic is the *feature checklist* (nested models, validators, computed fields,
 `parse` / `dump` `:format` decodes/encodes **instance** values via `serdes-protocol` when that system is loaded. Default `dump` / `parse` speak hash-tables, plists, alists.
 
 `emit-schema` / `parse-schema` `:format` is the **schema document** kind (`:json`, `:xsd`, `:arrow`, `:avro`). Implementors register with `register-schema-format`. Unknown format → `schema-unknown-format`. Default `*schema-format*` is `:json`.
+
+Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `number must be in [1, 10]`; the same for `string length` and `sequence length`.
 
 ## Non-goals (0.1.0)
 
