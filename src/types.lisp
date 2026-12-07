@@ -74,6 +74,12 @@
   (and (or (null minimum) (>= value minimum))
        (or (null maximum) (<= value maximum))))
 
+(defun %bound-message (what low high)
+  "\"WHAT must be >= LOW\", \"<= HIGH\" or \"in [LOW, HIGH]\" (#16)."
+  (cond ((and low high) (format nil "~A must be in [~A, ~A]" what low high))
+        (low (format nil "~A must be >= ~A" what low))
+        (t (format nil "~A must be <= ~A" what high))))
+
 (defun %length-ok (value min-length max-length)
   (let ((n (length value)))
     (and (or (null min-length) (>= n min-length))
@@ -133,8 +139,8 @@
              (push msg issues)))
       (when (stringp value)
         (unless (or (not lengths) (%length-ok value (slot-min-length slot) (slot-max-length slot)))
-          (fail (format nil "string length not in [~A,~A]"
-                        (slot-min-length slot) (slot-max-length slot))))
+          (fail (%bound-message "string length"
+                                (slot-min-length slot) (slot-max-length slot))))
         (unless (check-format (slot-format slot) value)
           (fail (format nil "failed format ~S" (slot-format slot))))
         (unless (check-pattern (slot-pattern slot) value)
@@ -142,12 +148,11 @@
       (when (and lengths (or (vectorp value) (listp value)))
         (unless (stringp value)
           (unless (%length-ok value (slot-min-length slot) (slot-max-length slot))
-            (fail (format nil "sequence length not in [~A,~A]"
-                          (slot-min-length slot) (slot-max-length slot))))))
+            (fail (%bound-message "sequence length"
+                                  (slot-min-length slot) (slot-max-length slot))))))
       (when (realp value)
         (unless (%in-range value (slot-minimum slot) (slot-maximum slot))
-          (fail (format nil "number not in [~A,~A]"
-                        (slot-minimum slot) (slot-maximum slot)))))
+          (fail (%bound-message "number" (slot-minimum slot) (slot-maximum slot)))))
       (nreverse issues))))
 
 (defun lisp-type-for (spec)

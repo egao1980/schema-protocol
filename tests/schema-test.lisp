@@ -376,3 +376,28 @@
   (testing "instance validation checks the container length"
     (ok (validp '%al-1 (make-instance '%al-1 :names #("a" "b"))))
     (ng (validp '%al-1 (make-instance '%al-1 :names #("a"))))))
+
+(deftest bound-messages-name-each-side
+  ;; #16: a one-sided bound said "number not in [1,NIL]".
+  (defschema %bm-1 ()
+    (lo integer :minimum 1 :optional t)
+    (hi integer :maximum 10 :optional t)
+    (both integer :minimum 1 :maximum 10 :optional t)
+    (s string :min-length 2 :optional t)
+    (s-max string :max-length 3 :optional t)
+    (s-both string :min-length 2 :max-length 3 :optional t)
+    (v (vector integer) :min-length 1 :optional t)
+    (v-max (vector integer) :max-length 1 :optional t))
+  (flet ((msg (key value)
+           (let ((issues (%issues (lambda () (parse '%bm-1 (%ht key value))))))
+             (and issues (schema-issue-message (first issues))))))
+    (ok (equal "number must be >= 1" (msg "lo" 0)))
+    (ok (equal "number must be <= 10" (msg "hi" 11)))
+    (ok (equal "number must be in [1, 10]" (msg "both" 0)))
+    (ok (equal "string length must be >= 2" (msg "s" "a")))
+    (ok (equal "string length must be <= 3" (msg "s-max" "abcd")))
+    (ok (equal "string length must be in [2, 3]" (msg "s-both" "abcd")))
+    (ok (equal "sequence length must be >= 1" (msg "v" #())))
+    (ok (equal "sequence length must be <= 1" (msg "v-max" #(1 2))))
+    (dolist (key '("lo" "hi" "both"))
+      (ok (null (msg key 5)) (format nil "~A: 5 passes" key)))))
