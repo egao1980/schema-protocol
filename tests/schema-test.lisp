@@ -429,3 +429,8 @@
     (ok (eql 3 (slot-annotation (%eslot 'annotated-point-3d 'z) :proto :number)))
     (ok (null (schema-annotation 'annotated-point-3d :proto))))
   (ok (validate-object (make-instance 'annotated-point :x 1 :y 2)) "shape unaffected"))
+
+(deftest register-enum-at-run-time
+  (register-enum 'runtime-color '((:red 1) (:blue 2 :aliases ("azure"))))
+  (ok (eql 2 (enum-number 'runtime-color :blue)))
+  (ok (eq :blue (enum-canonical 'runtime-color "azure"))))

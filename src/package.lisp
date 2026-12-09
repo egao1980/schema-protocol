@@ -72,6 +72,7 @@
    #:defschema
    #:defenum
    #:find-enum
+   #:register-enum
    #:schema-enum
    #:schema-enum-p
    #:enum-of
