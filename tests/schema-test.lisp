@@ -401,3 +401,31 @@
     (ok (equal "sequence length must be <= 1" (msg "v-max" #(1 2))))
     (dolist (key '("lo" "hi" "both"))
       (ok (null (msg key 5)) (format nil "~A: 5 passes" key)))))
+
+;;; Format annotations: facts a format backend keeps (field numbers,
+;;; encodings) beside the shape. Slot ones are inherited with the slot;
+;;; class ones belong to the class.
+
+(defschema annotated-point ()
+  (x integer :annotations (:proto (:number 1 :type :i32 :encoding :zigzag)))
+  (y integer :annotations (:proto (:number 2 :type :i32 :encoding :zigzag) :avro (:logical nil)))
+  (:annotations :proto (:package "geo.v1")))
+
+(defschema annotated-point-3d (annotated-point)
+  (z integer :annotations (:proto (:number 3 :type :i32))))
+
+(defun %eslot (class name)
+  (find name (closer-mop:class-slots (finalize-schema (find-class class)))
+        :key #'closer-mop:slot-definition-name))
+
+(deftest format-annotations
+  (let ((x (%eslot 'annotated-point 'x)))
+    (ok (equal '(:number 1 :type :i32 :encoding :zigzag) (slot-annotation x :proto)))
+    (ok (eql 1 (slot-annotation x :proto :number)))
+    (ok (null (slot-annotation x :avro))))
+  (ok (equal "geo.v1" (schema-annotation 'annotated-point :proto :package)))
+  (testing "inherited slots keep theirs; class annotations are not inherited"
+    (ok (eql 2 (slot-annotation (%eslot 'annotated-point-3d 'y) :proto :number)))
+    (ok (eql 3 (slot-annotation (%eslot 'annotated-point-3d 'z) :proto :number)))
+    (ok (null (schema-annotation 'annotated-point-3d :proto))))
+  (ok (validate-object (make-instance 'annotated-point :x 1 :y 2)) "shape unaffected"))

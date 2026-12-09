@@ -31,6 +31,8 @@
    #:schema-class-computes
    #:schema-class-tag
    #:schema-class-variants
+   #:schema-class-annotations
+   #:schema-annotation
    #:schema-tag
    #:schema-variants
    #:schema-variant
@@ -52,6 +54,8 @@
    #:slot-required-p
    #:slot-optional-p
    #:slot-wire-p
+   #:slot-annotations
+   #:slot-annotation
    #:slot-dump-p
    #:slot-wire-key
    #:slot-aliases
