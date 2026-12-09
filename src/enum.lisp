@@ -82,6 +82,8 @@
             :message (format nil "defenum: bad member ~S" form)))))
 
 (defun register-enum (name members)
+  "Define enum NAME at run time (what DEFENUM expands to). MEMBERS as in
+DEFENUM: :KW or (:KW number &key aliases). Format backends use this."
   (let ((enum (%make-schema-enum :name name
                                  :members '()
                                  :numbers '()
