@@ -95,6 +95,38 @@
     (ok (equal "London" (gethash "city" (gethash "address" d))))
     (ok (equalp #("lisp" "clos") (gethash "tags" d)))))
 
+(deftest dump-shapes-key-value-order
+  ;; Issue #20: :plist gave (1 :X 2 :Y).
+  (defschema %point-1 ()
+    (x integer)
+    (y integer))
+  (let ((p (parse '%point-1 '(:x 1 :y 2))))
+    (let ((pl (dump p :as :plist)))
+      (ok (= 4 (length pl)))
+      (ok (every #'keywordp (loop for k in pl by #'cddr collect k)))
+      (ok (eql 1 (getf pl :x)))
+      (ok (eql 2 (getf pl :y))))
+    (let ((al (dump p :as :alist)))
+      (ok (= 2 (length al)))
+      (ok (eql 1 (cdr (assoc "x" al :test #'equal))))
+      (ok (eql 2 (cdr (assoc "y" al :test #'equal)))))
+    (let ((ht (dump p)))
+      (ok (hash-table-p ht))
+      (ok (= 2 (hash-table-count ht)))
+      (ok (eql 1 (gethash "x" ht)))
+      (ok (eql 2 (gethash "y" ht)))))
+  ;; Nested schemas: top level is the plist, nested values stay hash-tables.
+  (defschema %seg-1 ()
+    (label string)
+    (start %point-1))
+  (let* ((s (parse '%seg-1 (%ht "label" "a" "start" (%ht "x" 3 "y" 4))))
+         (pl (dump s :as :plist)))
+    (ok (= 4 (length pl)))
+    (ok (equal "a" (getf pl :label)))
+    (ok (hash-table-p (getf pl :start)))
+    (ok (eql 3 (gethash "x" (getf pl :start))))
+    (ok (eql 4 (gethash "y" (getf pl :start))))))
+
 (deftest union-null
   (defschema %note-1 ()
     (title string)
