@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.2.4** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.3.0** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -121,3 +121,19 @@ Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `num
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Format annotations (0.3.0)
+
+Facts one format needs beside the shape (protobuf field numbers and encodings, …) go in `:annotations`, a plist keyed by format. Physical numeric types use the [`buffer-protocol`](https://github.com/egao1980/buffer-protocol) names (`:i32 :u64 :f64 …`).
+
+```lisp
+(defschema point ()
+  (x integer :annotations (:proto (:number 1 :type :i32 :encoding :zigzag)))
+  (:annotations :proto (:package "geo.v1")))
+
+(slot-annotation slot :proto :number)       ; => 1   (slot definition)
+(schema-annotation 'point :proto :package)  ; => "geo.v1"
+```
+
+Slot annotations are inherited with the slot; class annotations are not.
+

@@ -100,6 +100,8 @@ Options:
   (:extra :forbid|:ignore|:allow)  — inherited; leftover keys in SCHEMA-EXTRAS (:allow)
   (:key-style :downcase|:kebab|:snake|:camel|:preserve) — inherited; default :downcase
   (:tag slot-name &optional variant*) — discriminator; subclasses (or VARIANT*)
+  (:annotations format plist …)       — format-specific class facts (not inherited)
+Slot option :annotations (format plist …) carries format-specific slot facts.
   (:compute name lambda-list . body)
   (:validate (self) . body)           — VALIDATE-OBJECT :after
   (:validate-field slot (value) . body)"
@@ -109,6 +111,7 @@ Options:
           (extra nil)
           (key-style nil)
           (tag nil)
+          (annotations nil)
           (computes '())
           (compute-forms '())
           (validate-forms '())
@@ -118,6 +121,7 @@ Options:
           (:extra (setf extra (second opt)))
           (:key-style (setf key-style (second opt)))
           (:tag (setf tag (rest opt)))
+          (:annotations (setf annotations (rest opt)))
           (:compute
            (destructuring-bind (cname lambda-list &body cbody) (rest opt)
              (push cname computes)
@@ -148,6 +152,7 @@ Options:
            ,@(when extra `((:extra ,extra)))
            ,@(when key-style `((:key-style ,key-style)))
            ,@(when tag `((:tag ,@tag)))
+           ,@(when annotations `((:annotations ,@annotations)))
            ,@(when doc `((:documentation ,doc))))
          (setf (schema-class-computes (find-class ',name))
                ',(nreverse computes))

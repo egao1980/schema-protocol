@@ -17,7 +17,10 @@
    (element-type :initarg :element-type :initform nil :reader slot-element-type)
    (description :initarg :description :initform nil :reader slot-description)
    (dump :initarg :dump :initform t :reader slot-dump-p)
-   (wire :initarg :wire :initform t :reader slot-wire-p)))
+   (wire :initarg :wire :initform t :reader slot-wire-p)
+   (annotations :initarg :annotations :initform nil :reader slot-annotations
+                :documentation "Format-specific facts, a plist keyed by format:
+(:proto (:number 3 :encoding :sint32)). Shape stays in the other options.")))
 
 (defclass schema-effective-slot-definition (standard-effective-slot-definition)
   ((required :initarg :required :initform nil :accessor slot-required-p)
@@ -33,14 +36,16 @@
    (element-type :initarg :element-type :initform nil :accessor slot-element-type)
    (description :initarg :description :initform nil :accessor slot-description)
    (dump :initarg :dump :initform t :accessor slot-dump-p)
-   (wire :initarg :wire :initform t :accessor slot-wire-p)))
+   (wire :initarg :wire :initform t :accessor slot-wire-p)
+   (annotations :initarg :annotations :initform nil :accessor slot-annotations)))
 
 (defclass schema-class (standard-class)
   ((extra :initarg :extra :initform nil :accessor schema-class-extra)
    (key-style :initarg :key-style :initform nil :accessor schema-class-key-style)
    (computes :initarg :computes :initform nil :accessor schema-class-computes)
    (tag :initarg :tag :initform nil :accessor schema-class-tag)
-   (variants :initarg :variants :initform nil :accessor schema-class-variants))
+   (variants :initarg :variants :initform nil :accessor schema-class-variants)
+   (annotations :initarg :annotations :initform nil :accessor schema-class-annotations))
   (:documentation "Metaclass for interchange schemas. Slot options carry wire metadata.
    :TAG names the discriminator slot; subclasses (or :VARIANTS) are the union.
    :EXTRA is inherited; NIL means take the parent policy, else default :FORBID.
@@ -63,7 +68,7 @@
 (defun %copy-slot-options (from to)
   (dolist (slot '(required optional key aliases format pattern
                   min-length max-length minimum maximum element-type
-                  description dump wire))
+                  description dump wire annotations))
     (when (and (slot-exists-p from slot) (slot-boundp from slot)
                (slot-exists-p to slot))
       (setf (slot-value to slot) (slot-value from slot))))
@@ -110,7 +115,9 @@
        (error 'schema-error
               :message (format nil "bad :tag option ~S" value))))))
 
-(defmethod initialize-instance :after ((class schema-class) &key name extra key-style tag variants &allow-other-keys)
+(defmethod initialize-instance :after ((class schema-class) &key name extra key-style tag variants (annotations nil annotations-p) &allow-other-keys)
+  (when annotations-p
+    (setf (schema-class-annotations class) annotations))
   (when extra
     (setf (schema-class-extra class) (%class-option extra)))
   (when key-style
@@ -122,7 +129,9 @@
   (when name
     (setf (gethash name *schema-registry*) class)))
 
-(defmethod reinitialize-instance :after ((class schema-class) &key name extra key-style tag variants &allow-other-keys)
+(defmethod reinitialize-instance :after ((class schema-class) &key name extra key-style tag variants (annotations nil annotations-p) &allow-other-keys)
+  (when annotations-p
+    (setf (schema-class-annotations class) annotations))
   (when extra
     (setf (schema-class-extra class) (%class-option extra)))
   (when key-style
@@ -314,3 +323,16 @@
   (or (%slot-key slot)
       (style-key (slot-definition-name slot)
                  (schema-key-style-policy schema))))
+
+(defun slot-annotation (slot format &optional (key nil key-p))
+  "FORMAT's plist in SLOT's :annotations (an effective or direct slot
+definition), or with KEY that plist's value."
+  (let ((plist (getf (slot-annotations slot) format)))
+    (if key-p (getf plist key) plist)))
+
+(defun schema-annotation (class format &optional (key nil key-p))
+  "FORMAT's plist in CLASS's (:annotations …) option, or with KEY its value.
+CLASS is a schema-class or its name."
+  (let* ((class (if (symbolp class) (find-class class) class))
+         (plist (getf (schema-class-annotations class) format)))
+    (if key-p (getf plist key) plist)))
