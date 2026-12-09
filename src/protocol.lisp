@@ -556,7 +556,7 @@
                     (:plist
                      (let ((acc '()))
                        (maphash (lambda (k v)
-                                  (setf acc (list* (intern (string-upcase k) :keyword) v acc)))
+                                  (setf acc (list* v (intern (string-upcase k) :keyword) acc)))
                                 out)
                        (nreverse acc)))
                     (:alist
