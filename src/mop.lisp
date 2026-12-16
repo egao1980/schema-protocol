@@ -68,14 +68,46 @@ the implementation's own initialization, which keeps CL slot type T.")))
   (declare (ignore initargs))
   (find-class 'schema-effective-slot-definition))
 
+(defparameter *slot-option-names*
+  '(required optional key aliases format pattern
+    min-length max-length minimum maximum element-type
+    description dump wire annotations)
+  "Schema options carried by both slot definition classes.")
+
 (defun %copy-slot-options (from to)
-  (dolist (slot '(required optional key aliases format pattern
-                  min-length max-length minimum maximum element-type
-                  description dump wire annotations))
+  (dolist (slot *slot-option-names*)
     (when (and (slot-exists-p from slot) (slot-boundp from slot)
                (slot-exists-p to slot))
       (setf (slot-value to slot) (slot-value from slot))))
   to)
+
+(defun %init-unbound-slot-options (slot slot-names initargs)
+  "Standard slot initialization for the schema options still unbound.
+ABCL 1.9's SHARED-INITIALIZE method on SLOT-DEFINITION passes the wrong
+arguments to CALL-NEXT-METHOD, so subclass slots get neither initargs nor
+initforms. Elsewhere every option is bound already and this does nothing."
+  (dolist (def (class-slots (class-of slot)))
+    (let ((name (slot-definition-name def)))
+      (when (and (member name *slot-option-names*)
+                 (not (slot-boundp slot name)))
+        (multiple-value-bind (key value foundp)
+            (get-properties initargs (slot-definition-initargs def))
+          (declare (ignore key))
+          (let ((initfunction (slot-definition-initfunction def)))
+            (cond
+              (foundp
+               (setf (slot-value slot name) value))
+              ((and initfunction
+                    (or (eq slot-names t) (member name slot-names)))
+               (setf (slot-value slot name) (funcall initfunction))))))))))
+
+(defmethod shared-initialize :after ((slot schema-direct-slot-definition)
+                                     slot-names &rest initargs)
+  (%init-unbound-slot-options slot slot-names initargs))
+
+(defmethod shared-initialize :after ((slot schema-effective-slot-definition)
+                                     slot-names &rest initargs)
+  (%init-unbound-slot-options slot slot-names initargs))
 
 (defvar *effective-slot-type* nil
   "Schema spec for the effective slot being made, bound by
