@@ -217,6 +217,25 @@
           (closer-mop:slot-definition-type (schema-slot '%ty-base 'kind))))
   (ok (eq :sub (slot-value (make-instance '%ty-sub) 'kind))))
 
+(deftest slot-options-default-and-pass-through
+  ;; ABCL (#24): subclass slots of slot definitions were left unbound.
+  (defschema %opt-1 ()
+    (plain string)
+    (tagged string :wire nil :key "t" :annotations (:proto (:number 2))))
+  (let ((plain (schema-slot '%opt-1 'plain))
+        (tagged (schema-slot '%opt-1 'tagged))
+        (direct (find 'plain (closer-mop:class-direct-slots (find-class '%opt-1))
+                      :key #'closer-mop:slot-definition-name)))
+    (dolist (slot (list plain direct))
+      (ok (eq t (slot-wire-p slot)))
+      (ok (eq t (slot-dump-p slot)))
+      (ok (null (slot-annotations slot)))
+      (ok (null (slot-required-p slot))))
+    (ok (equal "plain" (slot-wire-key plain '%opt-1)))
+    (ok (null (slot-wire-p tagged)))
+    (ok (equal "t" (slot-wire-key tagged '%opt-1)))
+    (ok (eql 2 (slot-annotation tagged :proto :number)))))
+
 (deftest tagged-enum
   (defenum event-kind
     (:click 1)
