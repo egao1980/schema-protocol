@@ -37,7 +37,10 @@
    (description :initarg :description :initform nil :accessor slot-description)
    (dump :initarg :dump :initform t :accessor slot-dump-p)
    (wire :initarg :wire :initform t :accessor slot-wire-p)
-   (annotations :initarg :annotations :initform nil :accessor slot-annotations)))
+   (annotations :initarg :annotations :initform nil :accessor slot-annotations)
+   (schema-type
+    :documentation "The schema spec SLOT-DEFINITION-TYPE returns. Set after
+the implementation's own initialization, which keeps CL slot type T.")))
 
 (defclass schema-class (standard-class)
   ((extra :initarg :extra :initform nil :accessor schema-class-extra)
@@ -74,18 +77,42 @@
       (setf (slot-value to slot) (slot-value from slot))))
   to)
 
+(defvar *effective-slot-type* nil
+  "Schema spec for the effective slot being made, bound by
+COMPUTE-EFFECTIVE-SLOT-DEFINITION. NIL keeps the implementation's type.")
+
+(defmethod initialize-instance :around ((slot schema-effective-slot-definition)
+                                        &rest initargs)
+  ;; The MOP has no portable (SETF SLOT-DEFINITION-TYPE). Give the
+  ;; implementation type T: schema specs are not always CL types, and
+  ;; validation is this protocol's job (CCL checks slot types itself).
+  (if *effective-slot-type*
+      (apply #'call-next-method slot :type t initargs)
+      (call-next-method)))
+
+(defmethod initialize-instance :after ((slot schema-effective-slot-definition)
+                                       &key &allow-other-keys)
+  ;; Runs after every less specific :AFTER method, so the implementation
+  ;; has already derived its own type check from T.
+  (when *effective-slot-type*
+    (setf (slot-value slot 'schema-type) *effective-slot-type*)))
+
+(defmethod slot-definition-type ((slot schema-effective-slot-definition))
+  (if (slot-boundp slot 'schema-type)
+      (slot-value slot 'schema-type)
+      (call-next-method)))
+
 (defmethod compute-effective-slot-definition ((class schema-class) name direct-slots)
   (declare (ignore name))
-  (let ((effective (call-next-method))
-        (source (find-if (lambda (d) (typep d 'schema-direct-slot-definition))
-                         direct-slots)))
+  (let* ((source (find-if (lambda (d) (typep d 'schema-direct-slot-definition))
+                          direct-slots))
+         ;; Prefer the most specific direct type. CLOS intersection of
+         ;; KEYWORD with (EQL "circ") is empty — useless for tagged slots.
+         (effective (let ((*effective-slot-type*
+                            (and source (slot-definition-type source))))
+                      (call-next-method))))
     (when source
-      (%copy-slot-options source effective)
-      ;; Prefer the most specific direct type. CLOS intersection of
-      ;; KEYWORD with (EQL "circ") is empty — useless for tagged slots.
-      (let ((spec (slot-definition-type source)))
-        (when spec
-          (setf (slot-definition-type effective) spec))))
+      (%copy-slot-options source effective))
     effective))
 
 (defun finalize-schema (class)

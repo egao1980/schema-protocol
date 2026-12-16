@@ -205,6 +205,18 @@
   (let ((issues (%issues (lambda () (parse '%shape-1 (%ht "kind" :nope "id" "z"))))))
     (ok (equal "unknown tag" (schema-issue-message (first issues))))))
 
+(deftest effective-slot-type-is-most-specific
+  (defschema %ty-base ()
+    (kind keyword)
+    (:tag kind))
+  (defschema %ty-sub (%ty-base)
+    (kind (eql :sub) :default :sub))
+  (ok (equal '(eql :sub)
+             (closer-mop:slot-definition-type (schema-slot '%ty-sub 'kind))))
+  (ok (eq 'keyword
+          (closer-mop:slot-definition-type (schema-slot '%ty-base 'kind))))
+  (ok (eq :sub (slot-value (make-instance '%ty-sub) 'kind))))
+
 (deftest tagged-enum
   (defenum event-kind
     (:click 1)
