@@ -127,6 +127,25 @@
     (ok (eql 3 (gethash "x" (getf pl :start))))
     (ok (eql 4 (gethash "y" (getf pl :start))))))
 
+(deftest dump-plist-interns-no-extras-keys
+  ;; #28: extras keys come from outside input; :plist must not intern them
+  (defschema %bag-28 ()
+    (name string)
+    (:extra :allow))
+  (let* ((fresh (format nil "zz-extra-~36R" (random (expt 36 10) (make-random-state t))))
+         (o (parse '%bag-28 (%ht "name" "a" fresh 1 "type" 2)))
+         (pl (dump o :as :plist)))
+    (ng (find-symbol (string-upcase fresh) :keyword))
+    (ok (= 6 (length pl)))
+    ;; schema keys and keys a keyword already exists for: keywords
+    (ok (equal "a" (getf pl :name)))
+    (ok (eql 2 (getf pl :type)))
+    ;; a key with no keyword yet stays a string
+    (ok (eql 1 (loop for (k v) on pl by #'cddr
+                     when (equal k fresh) return v)))
+    ;; the plist parses back
+    (ok (eql 1 (gethash fresh (schema-extras (parse '%bag-28 pl)))))))
+
 (deftest union-null
   (defschema %note-1 ()
     (title string)

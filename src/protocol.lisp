@@ -532,9 +532,12 @@
   (style-key name (schema-key-style-policy schema)))
 
 (defun dump (object &key (as :hash-table) (include-computed t) format)
-  "Instance → hash-table (default), :plist, or :alist. :FORMAT encodes via serdes."
+  "Instance → hash-table (default), :plist, or :alist. :FORMAT encodes via serdes.
+   :plist keys are keywords; an extras key (:extra :allow) with no keyword yet
+   stays a string, so outside input never interns symbols."
   (let* ((class (schema-of object))
-         (out (make-hash-table :test #'equal)))
+         (out (make-hash-table :test #'equal))
+         (extras-keys (make-hash-table :test #'equal)))
     (finalize-schema class)
     (dolist (slot (schema-slots class))
       (when (and (slot-wire-p slot) (slot-dump-p slot))
@@ -552,14 +555,20 @@
         (when bag
           (maphash (lambda (k v)
                      (unless (nth-value 1 (gethash k out))
-                       (setf (gethash k out) v)))
+                       (setf (gethash k out) v
+                             (gethash k extras-keys) t)))
                    bag))))
     (let ((shaped (ecase as
                     (:hash-table out)
                     (:plist
+                     ;; Schema keys become keywords. Extras keys come from outside input
+                     ;; and are never interned (#28): an existing keyword, else the string.
                      (let ((acc '()))
                        (maphash (lambda (k v)
-                                  (setf acc (list* v (intern (string-upcase k) :keyword) acc)))
+                                  (setf acc (list* v (if (nth-value 1 (gethash k extras-keys))
+                                                         (or (find-symbol (string-upcase k) :keyword) k)
+                                                         (intern (string-upcase k) :keyword))
+                                                   acc)))
                                 out)
                        (nreverse acc)))
                     (:alist

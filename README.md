@@ -85,7 +85,7 @@ Coerced strings never go through the Lisp reader or `intern`:
 
 **Instances:** `validate` / `validp` / `parse` accept an instance only if it is of the requested schema class or a subclass.
 
-**Extras** (`:extra :allow`, inherited): leftover keys live in `schema-extras` as an equal hash-table (or `:as :alist`). Same bag is merged back on `dump`. `:ignore` drops them; `:forbid` (default) errors. `make-instance` leftover initargs go in the bag. Slot `:aliases` are consumed and never leak into extras.
+**Extras** (`:extra :allow`, inherited): leftover keys live in `schema-extras` as an equal hash-table (or `:as :alist`). Same bag is merged back on `dump`; with `:as :plist` an extras key that has no keyword yet stays a string key (outside input never interns, 0.3.6). `:ignore` drops them; `:forbid` (default) errors. `make-instance` leftover initargs go in the bag. Slot `:aliases` are consumed and never leak into extras.
 
 **`:key-style`** (`:downcase` default, also `:kebab` `:snake` `:camel` `:preserve`) is inherited the same way as `:extra`. A child that omits `:key-style` uses the parent policy (`schema-key-style-policy`). Explicit child `:key-style` still wins.
 
