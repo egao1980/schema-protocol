@@ -208,6 +208,83 @@
                    (hash-table-p value)
                    (and (listp value) (or (null value) (consp (first value)) (keywordp (first value)))))))))
 
+;;; Coercion of outside text (#26): never the Lisp reader, never INTERN.
+;;; Numbers are ASCII decimal (JSON style, plus a leading + and bare . forms),
+;;; independent of *READ-BASE* and *READ-DEFAULT-FLOAT-FORMAT*.
+
+(defconstant +max-number-text-length+ 4300
+  "Longest number text :COERCE accepts (Python's int() digit limit).")
+
+(defun %ascii-digits-p (string start end)
+  (and (< start end)
+       (loop for i from start below end
+             always (char<= #\0 (char string i) #\9))))
+
+(defun %parse-integer-text (string)
+  "[+-]digits → integer, or NIL."
+  (let* ((n (length string))
+         (start (if (and (plusp n) (find (char string 0) "+-")) 1 0)))
+    (when (and (<= n +max-number-text-length+)
+               (%ascii-digits-p string start n))
+      (let ((v (parse-integer string :start start :radix 10)))
+        (if (char= (char string 0) #\-) (- v) v)))))
+
+(defun %parse-decimal-text (string &key float)
+  "[+-]digits[.digits][(e|E)[+-]digits] → number, or NIL.
+No point and no exponent gives an integer (FLOAT true: a double-float),
+anything else a correctly rounded double-float. NIL beyond double range."
+  (let ((n (length string)))
+    (when (or (zerop n) (> n +max-number-text-length+))
+      (return-from %parse-decimal-text nil))
+    (flet ((digits-end (from)
+             (or (position-if-not (lambda (c) (char<= #\0 c #\9)) string :start from) n)))
+      (let* ((negative (char= (char string 0) #\-))
+             (int-start (if (find (char string 0) "+-") 1 0))
+             (int-end (digits-end int-start))
+             (point (and (< int-end n) (char= (char string int-end) #\.)))
+             (frac-start (if point (1+ int-end) int-end))
+             (frac-end (if point (digits-end frac-start) frac-start))
+             (exp-mark (and (< frac-end n) (char-equal (char string frac-end) #\e)))
+             (exp-start (if exp-mark (1+ frac-end) frac-end))
+             (exp-digits (if (and exp-mark (< exp-start n) (find (char string exp-start) "+-"))
+                             (1+ exp-start)
+                             exp-start))
+             (exp-end (if exp-mark (digits-end exp-digits) exp-start)))
+        (unless (and (= exp-end n)
+                     (plusp (+ (- int-end int-start) (- frac-end frac-start)))
+                     (or (not exp-mark) (< exp-digits exp-end)))
+          (return-from %parse-decimal-text nil))
+        (let* ((mantissa (+ (if (< int-start int-end)
+                                (* (parse-integer string :start int-start :end int-end :radix 10)
+                                   (expt 10 (- frac-end frac-start)))
+                                0)
+                            (if (< frac-start frac-end)
+                                (parse-integer string :start frac-start :end frac-end :radix 10)
+                                0)))
+               (exponent (if exp-mark
+                             (* (if (char= (char string exp-start) #\-) -1 1)
+                                (parse-integer string :start exp-digits :end exp-end :radix 10))
+                             0))
+               (scale (- exponent (- frac-end frac-start))))
+          (flet ((signed (v) (if negative (- v) v)))
+            (cond
+              ((and (not point) (not exp-mark) (not float))
+               (signed mantissa))
+              ((zerop mantissa) (signed 0d0))
+              (t
+               ;; Order of magnitude: digits of MANTISSA + SCALE - 1.
+               (let ((order (+ (length (format nil "~D" mantissa)) scale -1)))
+                 (cond
+                   ((> order 308) nil)
+                   ((< order -343) (signed 0d0))
+                   (t
+                    (let ((r (* mantissa (expt 10 scale))))
+                      (if
+                       ;; Past MAX + half an ulp (2^970) rounds to infinity.
+                       (>= r (+ (rational most-positive-double-float) (expt 2 970)))
+                          nil
+                          (signed (coerce r 'double-float)))))))))))))))
+
 (defun coerce-scalar (spec value)
   "Return (values new-value t) or (values value nil)."
   (let* ((spec (normalize-type-spec spec))
@@ -217,19 +294,15 @@
       ((eq kind :integer)
        (cond
          ((stringp value)
-          (let ((n (ignore-errors (parse-integer value :junk-allowed nil))))
+          (let ((n (%parse-integer-text value)))
             (if n (values n t) (values value nil))))
          ((and (realp value) (= value (truncate value)))
           (values (truncate value) t))
          (t (values value nil))))
       ((member kind '(:number :real :float))
-       (if (stringp value)
-           (let ((n (ignore-errors
-                     (let ((*read-eval* nil))
-                       (let ((v (read-from-string value)))
-                         (and (numberp v) v))))))
-             (if n (values n t) (values value nil)))
-           (values value nil)))
+       (let ((n (and (stringp value)
+                     (%parse-decimal-text value :float (eq kind :float)))))
+         (if n (values n t) (values value nil))))
       ((eq kind :string)
        (cond
          ((symbolp value) (values (string-downcase (symbol-name value)) t))
@@ -247,7 +320,10 @@
          (t (values value nil))))
       ((eq kind :keyword)
        (cond
-         ((stringp value) (values (intern (string-upcase value) :keyword) t))
+         ((stringp value)
+          ;; Only keywords that already exist: outside text never interns.
+          (multiple-value-bind (kw status) (find-symbol (string-upcase value) :keyword)
+            (if status (values kw t) (values value nil))))
          ((and (symbolp value) (not (keywordp value)))
           (values (intern (symbol-name value) :keyword) t))
          (t (values value nil))))

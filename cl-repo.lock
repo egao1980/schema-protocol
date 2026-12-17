@@ -20,4 +20,4 @@
 ;;; the project files this lock was resolved from
 (:inputs
  (("schema-protocol.asd"
-   "sha256:af7e9d4acafe2ce062b551cec31b1fd625b001dcef18a984332fbef742707076")))
+   "sha256:1f76dbebe4a9151a5d3ae5724a9dbdf4cd8a814d64ee27257665dd93c4a4564c")))
