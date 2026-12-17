@@ -74,6 +74,11 @@ Pydantic is the *feature checklist* (nested models, validators, computed fields,
 
 **Coercion is opt-in** (`:coerce t`) plus `coerce-field` methods. Restarts: `use-value`, `skip-field`, `use-default` around each field.
 
+Coerced strings never go through the Lisp reader or `intern`:
+- `integer`: `[+-]digits` (ASCII, at most 4300 characters).
+- `number` / `real` / `float`: ASCII decimal, `[+-]digits[.digits][e[+-]digits]` (also `.5`, `5.`). No point and no exponent → integer (`float` → double); otherwise a correctly rounded `double-float`, whatever `*read-default-float-format*` says. Past the double range → rejected; below it → `0d0`.
+- `keyword` (and keyword tags): only keywords that already exist (`find-symbol`); an unknown word is rejected.
+
 **Pattern** is a function designator, not a regex string.
 
 **Sequence fields:** `:min-length` / `:max-length` bound the container (JSON Schema `minItems` / `maxItems`). `:pattern`, `:format`, `:minimum` / `:maximum` apply to each element.

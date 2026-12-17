@@ -267,6 +267,81 @@
   (ok (signals (parse '%co-1 (%ht "n" "12" "ok?" "true" "kw" "foo"))
                'schema-validation-error)))
 
+(defun %fresh-name (prefix)
+  "A symbol name no test source mentions, so the reader never interned it."
+  (format nil "~A-~36R-~36R" prefix (random (expt 36 8)) (get-universal-time)))
+
+(defun %coerced (schema field value)
+  "FIELD's parsed value, or :REJECTED on a schema-validation-error."
+  (handler-case (slot-value (parse schema (%ht (string-downcase field) value) :coerce t) field)
+    (schema-validation-error () :rejected)))
+
+(deftest coerce-number-without-reader
+  ;; #26: number text is decimal only, never read with the Lisp reader.
+  (defschema %cn-1 ()
+    (x number :optional t)
+    (r real :optional t)
+    (f float :optional t)
+    (i integer :optional t))
+  (dolist (v (list "#xFF" "1/3" "#c(1 2)" "#b101" "#.(+ 1 2)" "1d0" "1f0" "1s0"
+                   "" "-" "+" "." "e5" "1e" "1e+" "1.2.3" " 1" "1 " "0x10"
+                   "NaN" "Infinity" "1e400" "-1e400" "1_000" "١٢"
+                   (make-string 200000 :initial-element #\()))
+    (ok (eq :rejected (%coerced '%cn-1 'x v)) (format nil "number rejects ~S" (subseq v 0 (min 12 (length v)))))
+    (ok (eq :rejected (%coerced '%cn-1 'r v)) (format nil "real rejects ~S" (subseq v 0 (min 12 (length v))))))
+  (let ((word (%fresh-name "ZZ-COERCE-NUM")))
+    (ok (eq :rejected (%coerced '%cn-1 'x (string-downcase word))))
+    (ok (null (find-symbol word *package*)))
+    (ok (null (find-symbol word :keyword))))
+  (let ((*read-base* 16)
+        (*read-default-float-format* 'single-float))
+    (ok (eql 10 (%coerced '%cn-1 'x "10")))
+    (ok (eql -3 (%coerced '%cn-1 'x "-3")))
+    (ok (eql 1.5d0 (%coerced '%cn-1 'x "1.5")))
+    (ok (eql 1.5d0 (%coerced '%cn-1 'r "+1.5")))
+    (ok (eql 1000.0d0 (%coerced '%cn-1 'x "1e3")))
+    (ok (eql 0.0025d0 (%coerced '%cn-1 'x "2.5E-3")))
+    (ok (eql 0.5d0 (%coerced '%cn-1 'x ".5")))
+    (ok (eql 1.7976931348623157d308 (%coerced '%cn-1 'x "1.7976931348623157e308")))
+    (ok (eql 0.1d0 (%coerced '%cn-1 'x "0.1")))
+    (ok (eql 1.7976931348623157d308 (%coerced '%cn-1 'x "1.7976931348623158e308")))
+    (ok (eq :rejected (%coerced '%cn-1 'x "1.7976931348623159e308")))
+    (ok (eql 9.007199254740992d15 (%coerced '%cn-1 'x "9007199254740993.0")))
+    (ok (eql 5.0d-324 (%coerced '%cn-1 'x "4.9e-324")))
+    (ok (eql 0.0d0 (%coerced '%cn-1 'x "1e-400")))
+    (ok (eql 12.0d0 (%coerced '%cn-1 'f "12")))
+    (ok (eql 10 (%coerced '%cn-1 'i "10")))
+    (ok (eql -7 (%coerced '%cn-1 'i "-7"))))
+  ;; Integer text has a length cap (4300 digits, as Python's int()).
+  (ok (eq :rejected (%coerced '%cn-1 'i (make-string 5000 :initial-element #\1))))
+  (ok (eq :rejected (%coerced '%cn-1 'x (make-string 5000 :initial-element #\1))))
+  (ok (integerp (%coerced '%cn-1 'i (make-string 4300 :initial-element #\1))))
+  (dolist (v '("+" "-" "" " 1" "1.0" "1e3" "#x10"))
+    (ok (eq :rejected (%coerced '%cn-1 'i v)) (format nil "integer rejects ~S" v))))
+
+(deftest coerce-keyword-without-intern
+  ;; #26: outside text never creates a keyword.
+  (defschema %ck-1 ()
+    (kw keyword))
+  (let ((word (%fresh-name "ZZ-COERCE-KW")))
+    (ok (eq :rejected (%coerced '%ck-1 'kw (string-downcase word))))
+    (ok (null (find-symbol word :keyword))))
+  (ok (eq :foo (%coerced '%ck-1 'kw "foo")))
+  (ok (eq :foo (%coerced '%ck-1 'kw "FOO"))))
+
+(deftest tag-without-intern
+  ;; #26: an unknown tag string is reported, not interned.
+  (defschema %tg-1 ()
+    (kind keyword)
+    (:tag kind))
+  (defschema %tg-a (%tg-1)
+    (kind (eql :tg-a) :default :tg-a))
+  (ok (typep (parse '%tg-1 (%ht "kind" "tg-a")) '%tg-a))
+  (let ((word (%fresh-name "ZZ-TAG")))
+    (ok (signals (parse '%tg-1 (%ht "kind" (string-downcase word)))
+                 'schema-validation-error))
+    (ok (null (find-symbol word :keyword)))))
+
 (deftest computed-and-validate-hook
   (defschema %comp-1 ()
     (first-name string)

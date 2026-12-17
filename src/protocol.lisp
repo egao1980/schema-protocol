@@ -220,7 +220,10 @@
     (:keyword
      (cond
        ((keywordp value) value)
-       ((stringp value) (intern (string-upcase value) :keyword))
+       ((stringp value)
+        ;; Only keywords that already exist: an unknown tag stays a string (#26).
+        (multiple-value-bind (kw status) (find-symbol (string-upcase value) :keyword)
+          (if status kw value)))
        ((symbolp value) (intern (symbol-name value) :keyword))
        (t value)))
     (t value))))
