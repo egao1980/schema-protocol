@@ -1,23 +1,17 @@
 ;;; cl-repo.lock -- auto-generated, do not edit
-((:system "bordeaux-threads" :version "0.9.4" :index-digest
-  "sha256:15f113bba08e33a834563003cc0c292b46efdca7d0e8e036a6558258268f4270"
-  :registry "https://ghcr.io")
- (:system "cl-ppcre" :version "2.1.2" :index-digest
-  "sha256:e42e6351e1bae1fd27c83ec90c69d38b89d1b5e8966bbc2926a7930d8ba4d35c"
-  :registry "https://ghcr.io")
- (:system "closer-mop" :version "1.0.0" :index-digest
+((:system "closer-mop" :version "1.0.0" :index-digest
   "sha256:b6c3b880298b24b64f0e2dff8cec3edf8b6a6a036517c6dc20caf6536ee3d118"
   :registry "https://ghcr.io")
- (:system "dissect" :version "1.0.0" :index-digest
-  "sha256:64c43441ed71b129ec7972e9f62279bfdb0c781a1c95441e781be98732ad9c6b"
+ (:system "process-protocol" :version "0.14.0" :index-digest
+  "sha256:9bb820b4be59f192d88126bab0965979692d8424685aaacf85fd9e114f4fc22d"
   :registry "https://ghcr.io")
- (:system "rove" :version "0.13.3" :index-digest
-  "sha256:0091f1a087230a6e0b7f916c4a6305b4d601ed5ac44029f2b92a3eaed7a5b51e"
+ (:system "rove" :version "0.15.1" :index-digest
+  "sha256:352f0c047606faff941e6b55372ac032a2ff8d754965e9ffd2b2d4e9f208b3aa"
   :registry "https://ghcr.io")
- (:system "trivial-gray-streams" :version "2.1" :index-digest
-  "sha256:3e24b9712a66f2325b95c553d2da0e975a3646751bb061076e1b3248e22a3534"
+ (:system "rove-fixtures" :version "0.1.2" :index-digest
+  "sha256:a50c5a3b32c6431a11226528183e546b91f487cfe37f362dd0bf4ec8fa2114d4"
   :registry "https://ghcr.io"))
 ;;; the project files this lock was resolved from
 (:inputs
  (("schema-protocol.asd"
-   "sha256:1f76dbebe4a9151a5d3ae5724a9dbdf4cd8a814d64ee27257665dd93c4a4564c")))
+   "sha256:773e7694d316c16c6e76eeb4382a1a5468dd53c4201d1df09b9b4b8bfe14480d")))
