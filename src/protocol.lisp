@@ -6,6 +6,12 @@
 (defvar *schema-element* nil
   "True while parsing the elements of a sequence field: its length limits are not reapplied.")
 
+(defvar *schema-field-restarts* nil
+  "True inside a PARSE field's restarts: RECORD-ISSUE signals SCHEMA-FIELD-INVALID.")
+
+(defvar *schema-trial* nil
+  "True while PARSE-OR tries an alternative: its issues are tentative, never signalled.")
+
 (defun slot-is-required-p (slot)
   (cond
     ((not (slot-wire-p slot)) nil)
@@ -21,11 +27,13 @@
     (t (list path))))
 
 (defun record-issue (path message &key value slot)
-  (push (make-schema-issue :path (append *schema-path* (normalize-path path))
-                           :message message
-                           :value value
-                           :slot slot)
-        *schema-issues*)
+  (let ((issue (make-schema-issue :path (append *schema-path* (normalize-path path))
+                                  :message message
+                                  :value value
+                                  :slot slot)))
+    (push issue *schema-issues*)
+    (when (and *schema-field-restarts* (not *schema-trial*))
+      (signal 'schema-field-invalid :issue issue)))
   nil)
 
 (defun schema-issue (path message &key value slot)
@@ -127,7 +135,8 @@
                                :value value
                                :slot (%issue-slot schema slot))
                  value))
-    (let ((*schema-issues* nil))
+    (let ((*schema-issues* nil)
+          (*schema-trial* t))
       (let ((got (parse-value alt value schema slot path :coerce coerce)))
         (unless *schema-issues*
           (return got))))))
@@ -405,30 +414,37 @@
                              (setf initargs (list* ia v initargs))
                              (error 'schema-error
                                     :message (format nil "slot ~S has no initarg" name))))))
-                (restart-case
-                    (cond
-                      ((not found)
-                       (when (slot-is-required-p slot)
-                         (record-issue path "required" :slot name)))
-                      ((%nil-absent-p nil-absent slot raw)
-                       ;; (:nil-is-absent t): a NIL (false) field in an optional slot is
-                       ;; absent. No coercion, no type check; the slot reads NIL.
-                       (store nil))
-                      (t
-                       (let ((v (if coerce
-                                    (coerce-field (class-name class) name raw)
-                                    raw)))
-                         (setf v (parse-value (slot-definition-type slot) v class slot path
-                                              :coerce coerce))
-                         (store v))))
-                  (use-value (value)
-                    :report "Use this value for the field"
-                    (let ((ia (first (slot-definition-initargs slot))))
-                      (setf initargs (list* ia value initargs))))
-                  (skip-field ()
-                    :report "Leave this field unset")
-                  (use-default ()
-                    :report "Use the slot initform"))))))))
+                (let ((before *schema-issues*))
+                  ;; Each issue of this field is signalled (SCHEMA-FIELD-INVALID) inside these
+                  ;; restarts (#43); taking one drops the field's issues.
+                  (restart-case
+                      (let ((*schema-field-restarts* t))
+                        (cond
+                          ((not found)
+                           (when (slot-is-required-p slot)
+                             (record-issue path "required" :slot name)))
+                          ((%nil-absent-p nil-absent slot raw)
+                           ;; (:nil-is-absent t): a NIL (false) field in an optional slot is
+                           ;; absent. No coercion, no type check; the slot reads NIL.
+                           (store nil))
+                          (t
+                           (let ((v (if coerce
+                                        (coerce-field (class-name class) name raw)
+                                        raw)))
+                             (setf v (parse-value (slot-definition-type slot) v class slot path
+                                                  :coerce coerce))
+                             (store v)))))
+                    (use-value (value)
+                      :report "Use this value for the field"
+                      (setf *schema-issues* before)
+                      (let ((ia (first (slot-definition-initargs slot))))
+                        (setf initargs (list* ia value initargs))))
+                    (skip-field ()
+                      :report "Leave this field unset"
+                      (setf *schema-issues* before))
+                    (use-default ()
+                      :report "Use the slot initform"
+                      (setf *schema-issues* before))))))))))
     (maphash (lambda (k v)
                (unless (gethash k consumed)
                  (ecase policy
@@ -553,7 +569,8 @@
             (*schema-collecting* t)
             (*schema-issues* nil)
             (*schema-path* nil)
-            (*schema-element* nil))
+            (*schema-element* nil)
+            (*schema-field-restarts* nil))
         (values (parse-value type value nil options nil :coerce coerce)
                 (reverse *schema-issues*)))
     (if issues

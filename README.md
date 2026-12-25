@@ -74,6 +74,18 @@ Pydantic is the *feature checklist* (nested models, validators, computed fields,
 
 **Coercion is opt-in** (`:coerce t`) plus `coerce-field` methods. Restarts: `use-value`, `skip-field`, `use-default` around each field.
 
+**Field restarts (0.8.0, #43):** `parse` signals `schema-field-invalid` (a plain condition, not an error; reader `schema-field-invalid-issue`) for each field issue: type mismatch, constraint, missing required field. The field's restarts are active then. Taking one drops that field's issues; declining collects them into the `schema-validation-error` raised after all fields, as before. Alternatives of an `(or …)` type do not signal.
+
+```lisp
+(stack-schema:defschema person ()
+  (name string)
+  (age integer :optional t))
+
+(handler-bind ((stack-schema:schema-field-invalid
+                 (lambda (c) (declare (ignore c)) (invoke-restart 'stack-schema:skip-field))))
+  (stack-schema:parse 'person '(:name "Ada" :age "old")))   ; age left unset
+```
+
 Coerced strings never go through the Lisp reader or `intern`:
 - `integer`: `[+-]digits` (ASCII, at most 4300 characters).
 - `number` / `real` / `float`: ASCII decimal, `[+-]digits[.digits][e[+-]digits]` (also `.5`, `5.`). No point and no exponent → integer (`float` → double); otherwise a correctly rounded `double-float`, whatever `*read-default-float-format*` says. Past the double range → rejected; below it → `0d0`.
