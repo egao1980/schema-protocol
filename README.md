@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.3.4** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.3.7** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -84,6 +84,8 @@ Coerced strings never go through the Lisp reader or `intern`:
 **Sequence fields:** `:min-length` / `:max-length` bound the container (JSON Schema `minItems` / `maxItems`). `:pattern`, `:format`, `:minimum` / `:maximum` apply to each element.
 
 **Instances:** `validate` / `validp` / `parse` accept an instance only if it is of the requested schema class or a subclass.
+
+**`t` slots:** `dump` passes conses through with their shape, so an alist or dotted pair reaches the JSON layer as is (0.3.7).
 
 **Extras** (`:extra :allow`, inherited): leftover keys live in `schema-extras` as an equal hash-table (or `:as :alist`). Same bag is merged back on `dump`; with `:as :plist` an extras key that has no keyword yet stays a string key (outside input never interns, 0.3.6). `:ignore` drops them; `:forbid` (default) errors. `make-instance` leftover initargs go in the bag. Slot `:aliases` are consumed and never leak into extras.
 

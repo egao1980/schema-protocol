@@ -146,6 +146,16 @@
     ;; the plist parses back
     (ok (eql 1 (gethash fresh (schema-extras (parse '%bag-28 pl)))))))
 
+(deftest dump-t-slot-keeps-conses
+  ;; #33: an alist or dotted pair in a t slot dumps as is, no TYPE-ERROR
+  (defschema %meta-33 ()
+    (m t))
+  (let ((alist '(("k" . 1) ("j" . "x"))))
+    (ok (equal alist (gethash "m" (dump (make-instance '%meta-33 :m alist))))))
+  (ok (equal '(1 . 2) (gethash "m" (dump (make-instance '%meta-33 :m '(1 . 2))))))
+  (ok (equal '(1 2 . 3) (gethash "m" (dump (make-instance '%meta-33 :m '(1 2 . 3))))))
+  (ok (equal '(("k" . 1)) (getf (dump (make-instance '%meta-33 :m '(("k" . 1))) :as :plist) :m))))
+
 (deftest union-null
   (defschema %note-1 ()
     (title string)

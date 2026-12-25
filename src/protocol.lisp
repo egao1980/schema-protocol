@@ -519,13 +519,22 @@
     (schema-validation-error () nil)))
 
 (defun dump-value (value)
+  "VALUE with nested schema instances dumped. Conses keep their shape: an
+   alist or a dotted pair in a T slot passes through (#33)."
   (cond
     ((and (typep value 'standard-object) (schema-class-p (class-of value)))
      (dump value :as :hash-table))
     ((and (vectorp value) (not (stringp value)))
      (map 'vector #'dump-value value))
-    ((listp value)
-     (mapcar #'dump-value value))
+    ((consp value)
+     ;; Walk the spine without recursion; a non-NIL atom tail stays dotted.
+     (let* ((head (list nil))
+            (tail head))
+       (loop for rest = value then (cdr rest)
+             while (consp rest)
+             do (setf tail (setf (cdr tail) (list (dump-value (car rest)))))
+             finally (setf (cdr tail) (dump-value rest)))
+       (cdr head)))
     (t value)))
 
 (defun compute-field-key (name schema)
