@@ -382,39 +382,46 @@
           (%parse-object resolved source :coerce coerce :extra extra)))
       (when resolved
         (setf class resolved)))
-    (dolist (slot (schema-slots class))
-      (when (slot-wire-p slot)
-        (let* ((name (slot-definition-name slot))
-               (path (list (slot-wire-key slot class))))
-          (multiple-value-bind (raw found key) (lookup-field slot table class)
-            (declare (ignore key))
-            (dolist (k (field-lookup-keys slot class))
-              (when (nth-value 1 (gethash k table))
-                (setf (gethash k consumed) t)))
-            (restart-case
-                (cond
-                  ((not found)
-                   (when (slot-is-required-p slot)
-                     (record-issue path "required" :slot name)))
-                  (t
-                   (let ((v (if coerce
-                                (coerce-field (class-name class) name raw)
-                                raw)))
-                     (setf v (parse-value (slot-definition-type slot) v class slot path
-                                          :coerce coerce))
-                     (let ((ia (first (slot-definition-initargs slot))))
-                       (if ia
-                           (setf initargs (list* ia v initargs))
-                           (error 'schema-error
-                                  :message (format nil "slot ~S has no initarg" name)))))))
-              (use-value (value)
-                :report "Use this value for the field"
-                (let ((ia (first (slot-definition-initargs slot))))
-                  (setf initargs (list* ia value initargs))))
-              (skip-field ()
-                :report "Leave this field unset")
-              (use-default ()
-                :report "Use the slot initform"))))))
+    (let ((nil-absent (schema-nil-is-absent-p class)))
+      (dolist (slot (schema-slots class))
+        (when (slot-wire-p slot)
+          (let* ((name (slot-definition-name slot))
+                 (path (list (slot-wire-key slot class))))
+            (multiple-value-bind (raw found key) (lookup-field slot table class)
+              (declare (ignore key))
+              (dolist (k (field-lookup-keys slot class))
+                (when (nth-value 1 (gethash k table))
+                  (setf (gethash k consumed) t)))
+              (flet ((store (v)
+                       (let ((ia (first (slot-definition-initargs slot))))
+                         (if ia
+                             (setf initargs (list* ia v initargs))
+                             (error 'schema-error
+                                    :message (format nil "slot ~S has no initarg" name))))))
+                (restart-case
+                    (cond
+                      ((not found)
+                       (when (slot-is-required-p slot)
+                         (record-issue path "required" :slot name)))
+                      ((%nil-absent-p nil-absent slot raw)
+                       ;; (:nil-is-absent t): a NIL (false) field in an optional slot is
+                       ;; absent. No coercion, no type check; the slot reads NIL.
+                       (store nil))
+                      (t
+                       (let ((v (if coerce
+                                    (coerce-field (class-name class) name raw)
+                                    raw)))
+                         (setf v (parse-value (slot-definition-type slot) v class slot path
+                                              :coerce coerce))
+                         (store v))))
+                  (use-value (value)
+                    :report "Use this value for the field"
+                    (let ((ia (first (slot-definition-initargs slot))))
+                      (setf initargs (list* ia value initargs))))
+                  (skip-field ()
+                    :report "Leave this field unset")
+                  (use-default ()
+                    :report "Use the slot initform"))))))))
     (maphash (lambda (k v)
                (unless (gethash k consumed)
                  (ecase policy
@@ -449,14 +456,16 @@
               (%raise-issues)))))))
 
 (defun %validate-instance (object)
-  (let ((class (schema-of object)))
+  (let* ((class (schema-of object))
+         (nil-absent (schema-nil-is-absent-p class)))
     (finalize-schema class)
     (dolist (slot (schema-slots class))
       (when (slot-wire-p slot)
         (let ((name (slot-definition-name slot))
               (path (list (slot-wire-key slot class))))
           (cond
-            ((not (slot-boundp object name))
+            ((or (not (slot-boundp object name))
+                 (%nil-absent-p nil-absent slot (slot-value object name)))
              (when (slot-is-required-p slot)
                (record-issue path "required" :slot name)))
             (t
@@ -490,7 +499,8 @@
     object))
 
 (defun validate (schema value &key coerce extra format)
-  "Validate VALUE. Tables are parsed. Instances are checked in place."
+  "Validate VALUE. Tables are parsed. Instances are checked in place.
+   With (:nil-is-absent t), NIL in an optional slot is treated as unbound."
   (cond
     ((and (typep value 'standard-object)
           (schema-class-p (class-of value)))
@@ -564,19 +574,23 @@
   "Instance → hash-table (default), :plist, or :alist. :FORMAT encodes via serdes.
    Each written slot's value comes from DUMP-FIELD (once per slot, result stored as
    is): LIST / (LIST X) slots dump as vectors, NIL as #(). Computed fields and
-   extras do not go through it.
+   extras do not go through it. Unbound slots are omitted, and so is NIL in an
+   optional slot when (:nil-is-absent t) is on (DUMP-FIELD is not called for it).
    :plist keys are keywords; an extras key (:extra :allow) with no keyword yet
    stays a string, so outside input never interns symbols."
   (let* ((class (schema-of object))
          (out (make-hash-table :test #'equal))
          (extras-keys (make-hash-table :test #'equal)))
     (finalize-schema class)
-    (dolist (slot (schema-slots class))
-      (when (and (slot-wire-p slot) (slot-dump-p slot))
-        (let ((name (slot-definition-name slot)))
-          (when (slot-boundp object name)
-            (setf (gethash (slot-wire-key slot class) out)
-                  (dump-field (class-name (class-of object)) name (slot-value object name)))))))
+    (let ((nil-absent (schema-nil-is-absent-p class)))
+      (dolist (slot (schema-slots class))
+        (when (and (slot-wire-p slot) (slot-dump-p slot))
+          (let ((name (slot-definition-name slot)))
+            (when (slot-boundp object name)
+              (let ((v (slot-value object name)))
+                (unless (%nil-absent-p nil-absent slot v)
+                  (setf (gethash (slot-wire-key slot class) out)
+                        (dump-field (class-name (class-of object)) name v)))))))))
     (when include-computed
       (dolist (cname (schema-class-computes class))
         (when (fboundp cname)

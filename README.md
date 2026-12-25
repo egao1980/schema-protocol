@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.4.1** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.5.0** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -91,6 +91,12 @@ Coerced strings never go through the Lisp reader or `intern`:
 
 **`:key-style`** (`:downcase` default, also `:kebab` `:snake` `:camel` `:preserve`) is inherited the same way as `:extra`. A child that omits `:key-style` uses the parent policy (`schema-key-style-policy`). Explicit child `:key-style` still wins.
 
+**`(:nil-is-absent t)`** (0.5.0, #35; default off, inherited like `:extra`): Lisp `nil` in an `:optional` slot (or a slot with a `:default`) counts as absent. `dump` leaves the key out (`:hash-table`, `:plist`, `:alist`, `:format`); `validate` / `validp` do not type-check or constrain it, as for an unbound optional slot; `parse` of a field holding `nil` (JSON `false`) stores `nil` in the slot, and `dump` then omits it. A child that omits the option takes the parent's (`schema-nil-is-absent-p`); an explicit `(:nil-is-absent nil)` turns it off for that class and its children. Notes:
+- An `:optional` boolean holding `nil` is omitted too: with the option on, false reads as absent.
+- `()` is `nil`, so an optional list slot holding the empty list is omitted (`dump-field` is not called), where the option off writes `#()`. Store `#()` to write `[]`.
+- JSON null (`:null`) is a value: still written and validated.
+- Required slots are unchanged: `nil` there is written by `dump` and type-checked by `validate`.
+
 ## Protocol
 
 ```lisp
@@ -122,6 +128,7 @@ Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `num
 
 ## Changes
 
+- 0.5.0 (#35): class option `(:nil-is-absent t|nil)` and export `schema-nil-is-absent-p`.
 - 0.4.1 (#39): `parse` takes a vector for a `list` / `(list X)` slot without `:coerce`, so `dump` output parses back.
 - 0.4.0 (#34): new `dump-field` generic function; `list` / `(list X)` slots dump as vectors, NIL as `#()` (was a Lisp list, and NIL). Breaking for callers that expected lists.
 

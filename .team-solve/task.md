@@ -3,31 +3,34 @@ system: schema-protocol
 test-system: schema-protocol/tests
 ---
 
-# schema-protocol#34: type-directed `dump` of list slots; `dump-field` generic function
+# schema-protocol#35: `(:nil-is-absent t)`, NIL in an `:optional` slot counts as absent
 
-Issue: https://github.com/egao1980/schema-protocol/issues/34. Contract: `tests/dump-field-test.lisp` (failing, 6 of 7 tests; `dump-leaves-other-slots-alone` is a guard and passes now) plus every existing test in `tests/` (green now, must stay green).
+Issue: https://github.com/egao1980/schema-protocol/issues/35. Contract: `tests/nil-is-absent-test.lisp` (failing, 6 tests) plus every existing test in `tests/` (green now, must stay green).
 
-Why: a2a-protocol 0.8.0 dumps list slots with `:dump nil` + `(:compute …)` pairs and copies the result through `%wire` (lists to vectors), because `dump` leaves a list slot as a Lisp list and NIL as `false`, and has no per-slot hook (a2a-protocol#39).
+Why: a2a-protocol 0.8.0 writes NIL for "absent" in optional wire slots and carries a `(setf c2mop:slot-value-using-class) :after` hook plus a `closer-mop` dependency to unbind them (a2a-protocol#39). This option replaces that hook.
 
 ## Slice
 
-1. New exported generic function `dump-field (schema-name slot-name value)`, the dump-side twin of `coerce-field`. `dump` calls it once for each slot it writes (wire slot, `:dump` not NIL, bound), with `(class-name (class-of object))`, the slot name and the slot's own value, and writes the result as is (no further conversion).
-2. The default method is type-directed: a slot whose type is `list` or `(list X)` dumps as a simple vector of the dumped elements; NIL in it dumps as `#()` (JSON `[]`). Every other slot dumps as today (`dump-value`: nested schema objects to hash tables, vectors element-wise, a list in a `t` slot stays a list).
-3. `:as :plist` / `:alist` carry the same values (only the outer shape differs).
-4. Docs: `dump-field` in the Protocol block of the README and the `dump` docstring; a Changes line.
+1. `defschema` accepts the class option `(:nil-is-absent t)` and `(:nil-is-absent nil)` (and `defclass … (:metaclass schema-class) (:nil-is-absent t)` the same way).
+2. New export `schema-nil-is-absent-p (schema)`: `T` or `NIL`. Inherited like `:extra` / `:key-style`: a class that does not give the option takes its nearest schema superclass's value; an explicit `(:nil-is-absent nil)` turns it off for that class and its children; default `NIL`.
+3. When the policy is on, NIL in an `:optional` slot is absent:
+   - `dump` omits the key, for `:as :hash-table`, `:plist` and `:alist` (and `:format`, which encodes that).
+   - `validate` / `validp` / `parse` on an instance do not type-check or constrain it, as for an unbound optional slot.
+   - `parse` of a source whose field is NIL (JSON `false`) for an optional slot accepts it and stores NIL in the slot (the reader returns NIL; `dump` then omits it).
+4. README: the option in the Options list of the `defschema` docstring and a README paragraph next to `:extra` / `:key-style`; a Changes line.
 
 ## Locked decisions
 
-- `schema-name` is the class name of the object being dumped (as for `coerce-field`), so a method on a parent schema's name does not fire for a child instance.
-- A method's result is final: `dump` does not convert it again. `call-next-method` gives the default.
-- `dump-field` is not called for unbound slots or `:dump nil` slots. Computed fields (`:compute`) and extras are not routed through it.
-- `(vector X)` slots and `t` slots are unchanged.
-- This changes `dump` output for list slots (vector instead of list, `#()` instead of NIL). No compatibility shim (owner's rule): check the other `dump` callers in the same work, on the released version: `ag-ui-protocol` (src/json.lisp, events.lisp, capabilities.lisp), `acp-protocol` (src/codec.lisp), `openapi-protocol` (src/binding.lisp), `a2a-protocol` (#39). File and fix what breaks in their repos.
-- Version: minor (0.4.0; 0.5.0 if #35 ships first).
-- Out of scope: #35 (`:nil-is-absent`, contract on branch `agent/omit-nil-contract-5c19`). If #35 lands first, an absent NIL is omitted before `dump-field` would be called.
+- One class option, no per-slot option for now.
+- Only Lisp `NIL` counts. JSON `null` (`:null`) is a value and is still written.
+- Required slots are unchanged: NIL in a required slot is written by `dump` and type-checked by `validate`.
+- With the option off, behaviour is exactly the current one (an `:optional` string slot holding NIL is invalid; `parse` of `false` for it is rejected).
+- An `:optional` boolean slot holding NIL is omitted too when the option is on (false reads as absent). That is the point of the option; say so in the README.
+- Existing public API keeps its shape. New export only: version 0.4.0 (minor).
+- Out of scope: #34 (type-directed dump of lists, `dump-field`), the a2a-protocol change (#39, done after the release).
 
 ## Checked in the live image (contract author, 2026-12-25)
 
-- Before: 32 existing tests pass; 6 new tests fail (no `dump-field` export; list slots dump as lists, NIL as NIL); the guard test passes.
-- A throwaway prototype (not committed: `dump-field` GF with the type-directed default, `dump` calling it) made all 39 pass, so every expected value is reachable.
+- Before: 32 existing tests pass, the 6 new tests fail (`defschema` rejects the option with CASE-FAILURE; `schema-nil-is-absent-p` not exported; the schemas are undefined).
+- A throwaway prototype (not committed: class-option `:around` methods, a `defschema` wrapper, wrappers around `dump`, `%validate-instance`, `parse-value`) made all 38 pass, so every expected value is reachable.
 - Note for the solver: `rove:run` on the test system reloads the systems; run single tests with `rove:run-test` while patching the image.
