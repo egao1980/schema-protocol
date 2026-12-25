@@ -1,5 +1,5 @@
 (defsystem "schema-protocol"
-  :version "0.4.1"
+  :version "0.5.0"
   :description "CLOS schema protocol for cl-stack — interchange models, validation, nested schemas"
   :author "Nikolai Matiushev"
   :license "MIT"

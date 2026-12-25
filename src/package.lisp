@@ -28,6 +28,7 @@
    #:schema-extra-policy
    #:schema-class-key-style
    #:schema-key-style-policy
+   #:schema-nil-is-absent-p
    #:schema-class-computes
    #:schema-class-tag
    #:schema-class-variants

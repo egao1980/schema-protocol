@@ -99,6 +99,9 @@ TYPE is a Lisp type specifier or nested schema class name.
 Options:
   (:extra :forbid|:ignore|:allow)  — inherited; leftover keys in SCHEMA-EXTRAS (:allow)
   (:key-style :downcase|:kebab|:snake|:camel|:preserve) — inherited; default :downcase
+  (:nil-is-absent t|nil)           — inherited; default nil. When t, NIL in an :optional
+                                     slot is absent: DUMP omits it, VALIDATE skips it,
+                                     PARSE of a NIL (false) field stores NIL
   (:tag slot-name &optional variant*) — discriminator; subclasses (or VARIANT*)
   (:annotations format plist …)       — format-specific class facts (not inherited)
 Slot option :annotations (format plist …) carries format-specific slot facts.
@@ -110,6 +113,7 @@ Slot option :annotations (format plist …) carries format-specific slot facts.
     (let ((clos-slots (mapcar #'%expand-slot slots))
           (extra nil)
           (key-style nil)
+          (nil-is-absent nil)
           (tag nil)
           (annotations nil)
           (computes '())
@@ -120,6 +124,14 @@ Slot option :annotations (format plist …) carries format-specific slot facts.
         (ecase (first opt)
           (:extra (setf extra (second opt)))
           (:key-style (setf key-style (second opt)))
+          (:nil-is-absent
+           (unless (and (consp (rest opt))
+                        (null (cddr opt))
+                        (member (second opt) '(t nil)))
+             (error 'schema-error
+                    :message (format nil "~S: (:nil-is-absent t) or (:nil-is-absent nil) expected, got ~S"
+                                     name opt)))
+           (setf nil-is-absent (rest opt)))
           (:tag (setf tag (rest opt)))
           (:annotations (setf annotations (rest opt)))
           (:compute
@@ -131,7 +143,7 @@ Slot option :annotations (format plist …) carries format-specific slot facts.
           (:validate
            (destructuring-bind (lambda-list &body vbody) (rest opt)
              (push `(defmethod validate-object :after
-                        ,(%specialize-lambda-list lambda-list name)
+                      ,(%specialize-lambda-list lambda-list name)
                       ,@vbody)
                    validate-forms)))
           (:validate-field
@@ -151,6 +163,7 @@ Slot option :annotations (format plist …) carries format-specific slot facts.
            (:metaclass schema-class)
            ,@(when extra `((:extra ,extra)))
            ,@(when key-style `((:key-style ,key-style)))
+           ,@(when nil-is-absent `((:nil-is-absent ,@nil-is-absent)))
            ,@(when tag `((:tag ,@tag)))
            ,@(when annotations `((:annotations ,@annotations)))
            ,@(when doc `((:documentation ,doc))))

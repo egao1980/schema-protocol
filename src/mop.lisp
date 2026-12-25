@@ -45,6 +45,7 @@ the implementation's own initialization, which keeps CL slot type T.")))
 (defclass schema-class (standard-class)
   ((extra :initarg :extra :initform nil :accessor schema-class-extra)
    (key-style :initarg :key-style :initform nil :accessor schema-class-key-style)
+   (nil-is-absent :initform :inherit :accessor schema-class-nil-is-absent)
    (computes :initarg :computes :initform nil :accessor schema-class-computes)
    (tag :initarg :tag :initform nil :accessor schema-class-tag)
    (variants :initarg :variants :initform nil :accessor schema-class-variants)
@@ -52,7 +53,9 @@ the implementation's own initialization, which keeps CL slot type T.")))
   (:documentation "Metaclass for interchange schemas. Slot options carry wire metadata.
    :TAG names the discriminator slot; subclasses (or :VARIANTS) are the union.
    :EXTRA is inherited; NIL means take the parent policy, else default :FORBID.
-   :KEY-STYLE is inherited the same way; NIL means take the parent, else :DOWNCASE."))
+   :KEY-STYLE is inherited the same way; NIL means take the parent, else :DOWNCASE.
+   :NIL-IS-ABSENT (T or NIL) is inherited; not given means take the parent, else NIL.
+   When on, NIL in an optional slot is absent (see SCHEMA-NIL-IS-ABSENT-P)."))
 
 (defmethod validate-superclass ((class schema-class) (super standard-class))
   t)
@@ -158,6 +161,15 @@ COMPUTE-EFFECTIVE-SLOT-DEFINITION. NIL keeps the implementation's type.")
       (first value)
       value))
 
+(defun %nil-is-absent-option (value)
+  "(:NIL-IS-ABSENT …) option VALUE → T or NIL. DEFCLASS passes (T) / (NIL),
+   ENSURE-CLASS a bare T / NIL. Anything else is a SCHEMA-ERROR."
+  (cond ((and (consp value) (null (rest value)) (member (first value) '(t nil)))
+         (first value))
+        ((member value '(t nil)) value)
+        (t (error 'schema-error
+                  :message (format nil ":nil-is-absent takes T or NIL, not ~S" value)))))
+
 (defun %apply-tag-option (class value)
   (let ((v value))
     (when (and (consp v) (null (rest v)) (symbolp (first v)))
@@ -174,13 +186,15 @@ COMPUTE-EFFECTIVE-SLOT-DEFINITION. NIL keeps the implementation's type.")
        (error 'schema-error
               :message (format nil "bad :tag option ~S" value))))))
 
-(defmethod initialize-instance :after ((class schema-class) &key name extra key-style tag variants (annotations nil annotations-p) &allow-other-keys)
+(defmethod initialize-instance :after ((class schema-class) &key name extra key-style tag variants (annotations nil annotations-p) (nil-is-absent nil nil-is-absent-p) &allow-other-keys)
   (when annotations-p
     (setf (schema-class-annotations class) annotations))
   (when extra
     (setf (schema-class-extra class) (%class-option extra)))
   (when key-style
     (setf (schema-class-key-style class) (%class-option key-style)))
+  (when nil-is-absent-p
+    (setf (schema-class-nil-is-absent class) (%nil-is-absent-option nil-is-absent)))
   (when tag
     (%apply-tag-option class tag))
   (when variants
@@ -188,13 +202,15 @@ COMPUTE-EFFECTIVE-SLOT-DEFINITION. NIL keeps the implementation's type.")
   (when name
     (setf (gethash name *schema-registry*) class)))
 
-(defmethod reinitialize-instance :after ((class schema-class) &key name extra key-style tag variants (annotations nil annotations-p) &allow-other-keys)
+(defmethod reinitialize-instance :after ((class schema-class) &key name extra key-style tag variants (annotations nil annotations-p) (nil-is-absent nil nil-is-absent-p) &allow-other-keys)
   (when annotations-p
     (setf (schema-class-annotations class) annotations))
   (when extra
     (setf (schema-class-extra class) (%class-option extra)))
   (when key-style
     (setf (schema-class-key-style class) (%class-option key-style)))
+  (when nil-is-absent-p
+    (setf (schema-class-nil-is-absent class) (%nil-is-absent-option nil-is-absent)))
   (when tag
     (%apply-tag-option class tag))
   (when variants
@@ -271,6 +287,28 @@ COMPUTE-EFFECTIVE-SLOT-DEFINITION. NIL keeps the implementation's type.")
                            do (let ((p (walk super)))
                                 (when p (return p))))))))
     (or (walk (schema-of schema)) :downcase)))
+
+(defun schema-nil-is-absent-p (schema)
+  "Resolved (:NIL-IS-ABSENT …) option of SCHEMA (a name, class or instance): T or NIL.
+   Walks schema superclasses when the class did not give the option; an explicit
+   NIL turns it off for the class and its children. Default NIL. When T, NIL in an
+   optional slot is absent: DUMP omits it, VALIDATE does not check it, PARSE of a
+   NIL field stores NIL."
+  (labels ((walk (class)
+             (let ((raw (schema-class-nil-is-absent class)))
+               (if (eq raw :inherit)
+                   (loop for super in (class-direct-superclasses class)
+                         when (schema-class-p super)
+                           do (let ((p (walk super)))
+                                (unless (eq p :inherit) (return p)))
+                         finally (return :inherit))
+                   raw))))
+    (eq t (walk (schema-of schema)))))
+
+(defun %nil-absent-p (policy slot value)
+  "True when VALUE in SLOT counts as absent under the resolved POLICY
+   (SCHEMA-NIL-IS-ABSENT-P of the class): policy on, VALUE is NIL, SLOT optional."
+  (and policy (null value) (slot-optional-p slot) t))
 
 (defun extras-table (value)
   "Hash-table / alist / plist → equal hash-table with string keys. NIL → empty table."
