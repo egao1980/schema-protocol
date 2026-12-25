@@ -23,7 +23,8 @@
   :pathname "tests"
   :serial t
   :components ((:file "package")
-               (:file "schema-test"))
+               (:file "schema-test")
+               (:file "dump-field-test"))
   :perform (test-op (o c)
              (unless (symbol-call :rove :run c)
                (error "tests failed for ~A" (component-name c)))))
