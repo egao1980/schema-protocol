@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.4.0** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.4.1** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -122,6 +122,7 @@ Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `num
 
 ## Changes
 
+- 0.4.1 (#39): `parse` takes a vector for a `list` / `(list X)` slot without `:coerce`, so `dump` output parses back.
 - 0.4.0 (#34): new `dump-field` generic function; `list` / `(list X)` slots dump as vectors, NIL as `#()` (was a Lisp list, and NIL). Breaking for callers that expected lists.
 
 ## Non-goals (0.1.0)
