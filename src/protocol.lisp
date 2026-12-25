@@ -537,11 +537,33 @@
        (cdr head)))
     (t value)))
 
+(defun %list-slot-p (schema-name slot-name)
+  "True when SLOT-NAME of the schema named SCHEMA-NAME is declared LIST or (LIST X)."
+  (let* ((class (and schema-name (symbolp schema-name) (find-schema schema-name nil)))
+         (slot (and class (schema-slot class slot-name))))
+    (and slot (eq (type-kind (slot-definition-type slot)) :list))))
+
+(defgeneric dump-field (schema-name slot-name value)
+  (:documentation "Wire value of one slot. DUMP calls it once for each slot it writes
+   (wire slot, :DUMP not NIL, bound) and writes the result as is.
+   SCHEMA-NAME is the class name of the object, SLOT-NAME the slot name, VALUE the
+   slot's value. Default: a LIST or (LIST X) slot gives a simple vector of the dumped
+   elements (NIL gives #()); any other slot dumps as DUMP-VALUE does (schema objects
+   to hash tables, vectors element-wise). Specialize with EQL on the names;
+   CALL-NEXT-METHOD gives the default.")
+  (:method (schema-name slot-name value)
+    (if (and (listp value) (%list-slot-p schema-name slot-name))
+        (map 'vector #'dump-value value)
+        (dump-value value))))
+
 (defun compute-field-key (name schema)
   (style-key name (schema-key-style-policy schema)))
 
 (defun dump (object &key (as :hash-table) (include-computed t) format)
   "Instance → hash-table (default), :plist, or :alist. :FORMAT encodes via serdes.
+   Each written slot's value comes from DUMP-FIELD (once per slot, result stored as
+   is): LIST / (LIST X) slots dump as vectors, NIL as #(). Computed fields and
+   extras do not go through it.
    :plist keys are keywords; an extras key (:extra :allow) with no keyword yet
    stays a string, so outside input never interns symbols."
   (let* ((class (schema-of object))
@@ -553,7 +575,7 @@
         (let ((name (slot-definition-name slot)))
           (when (slot-boundp object name)
             (setf (gethash (slot-wire-key slot class) out)
-                  (dump-value (slot-value object name)))))))
+                  (dump-field (class-name (class-of object)) name (slot-value object name)))))))
     (when include-computed
       (dolist (cname (schema-class-computes class))
         (when (fboundp cname)

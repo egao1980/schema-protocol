@@ -121,6 +121,7 @@
    #:schema-issue-message
    #:schema-issue-value
    #:schema-issue-slot
-   #:make-schema-issue))
+   #:make-schema-issue
+   #:dump-field))
 
 (in-package #:schema-protocol)
