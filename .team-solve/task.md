@@ -3,44 +3,33 @@ system: schema-protocol
 test-system: schema-protocol/tests
 ---
 
-# schema-protocol#32: `(:accessors nil)`, `make-schema`, `remove-schema`, type check at definition
+# schema-protocol#41: `validate-field` sees the whole sequence value
 
-Issue: https://github.com/egao1980/schema-protocol/issues/32. Contract: `tests/make-schema-test.lisp` (failing, 16 tests) plus every existing test in `tests/` (green now, must stay green).
+Issue: https://github.com/egao1980/schema-protocol/issues/41. Contract: `tests/validate-field-container-test.lisp` (9 tests, 8 fail now) plus every existing test in `tests/` (86, green now, must stay green).
 
-Why: command-protocol 0.1.0 makes one schema per declared command at run time. It works around the missing pieces with `make-instance` on `schema-class` and uninterned slot names (AMOP, SBCL only), and its schemas pile up in `list-schemas`.
+Why: `parse-value` calls `validate-field` once per element of a sequence slot (same slot name), never with the list or vector. A `(list string)` slot cannot be checked as a whole ("at least one tag"), and an empty list never reaches the hook. Found in the cl-stack-demos `harness/schema-dump` demo.
 
-## Slice
+## Slice (brief section)
 
-1. Accessors.
-   - `defschema` class option `(:accessors nil)`: no accessor is defined for a slot that does not name one. `(:accessors t)` is the default (today's behaviour).
-   - Slot option `:accessor nil` is honoured: no accessor for that slot. An explicit `:accessor name` is always defined, also under `(:accessors nil)`.
-   - With no accessor, a slot may be named by a locked symbol (`cl:count`, `cl:type`) without a package-lock error.
-   - `:accessors` is a `defschema` option only; it is not passed to `defclass` or stored on the class.
-2. `(make-schema name slots &key superclasses documentation extra key-style tag annotations)` → the `schema-class`.
-   - SLOTS: a list of `defschema` slot forms `(slot-name type &rest slot-options)`, same options and checks as `defschema`. `:accessor` in a slot form signals `schema-error`: `make-schema` defines no functions at all. A slot name that is not a symbol signals `schema-error`. Both `:required` and `:optional` signal `schema-error`, as in `defschema`.
-   - NAME a symbol: defines or redefines the class NAME (`find-class`, `find-schema`, `list-schemas` see it), as `defschema` would with `(:accessors nil)`.
-   - NAME NIL: an anonymous schema class, not registered and not in `list-schemas`; `parse` / `validate` / `dump` take the class object.
-   - SUPERCLASSES: class names; `schema-object` is added as in `defschema`. Keyword options mean what the `defschema` class options mean.
-   - No `:compute`, `:validate` or `:validate-field` (those are methods; out of scope).
-3. `(remove-schema name)`: when NAME names a registered schema, removes it from the registry and unbinds `(find-class name)`, returns `T`. Otherwise (unknown name, a class that is not a schema such as `hash-table`, already removed) returns `NIL` and changes nothing.
-   - Afterwards `find-schema` with ERRORP NIL gives NIL and `parse` of the name signals `schema-unknown`. Instances made before keep working (`dump` uses the instance's class).
-   - Methods specialised on the name (`validate-field`, computes) stay; out of scope.
-4. Type check at definition: new export `schema-type-warning`, a subclass of `style-warning`, readers `schema-type-warning-schema` (class name, NIL for an anonymous class), `schema-type-warning-slot`, `schema-type-warning-type` (the slot's whole type spec as written).
-   - Signalled once per direct slot whose type spec mentions a type that is not known when the class is defined or redefined (`defschema`, `defclass … (:metaclass schema-class)`, `make-schema`), in slot order.
-   - Known: Common Lisp types and type specifiers, defined classes (schema or not), `defenum` names, the class's own name (self-reference), `t`, keywords (as `:null` in `(or :null string)`), `member` / `eql` arguments. The element types of `list` / `vector` and the branches of `or` / `and` are checked.
-   - A warning, not an error: forward references stay legal; the class is defined and works once the type exists.
-5. Docstrings; the new option in the `defschema` docstring Options list; README paragraphs; a Changes line. Version 0.4.0. A short section in `cl-stack/docs/capabilities/schema.md` (separate docs PR on egao1980/cl-stack).
+1. For a wire slot whose type is a sequence (`list`, `vector`, `sequence`, with or without an element type: `(list string)`, `(vector integer)`, `(list some-schema)`), `parse` calls `(validate-field schema-name slot-name value)` **once**, with VALUE the parsed container the slot will hold: a list for a list slot (also when the source gave a vector, #39), a vector for a vector slot. The call comes after the elements are parsed and checked.
+2. The hook is **never** called with a single element of a sequence slot.
+3. The empty container reaches the hook (`()` for a list slot). `schema-fail` there gives an issue at the field's path (`("tags")`), with the field's restarts (`use-value` replaces the whole field).
+4. No call when the field already has an issue: the value is not a container of the declared kind (`"a"` for `(list string)`), or an element failed its check (`("a" 7)` gives the issue at `("tags" 1)` and no hook call).
+5. Elements that are schema instances keep their own fields' hooks (each nested `vfc-mark` gets its `label` call); the sequence slot then gets one call with the list of instances.
+6. Scalar slots are unchanged: one call per field with the value, as today.
+7. Docstring of `validate-field` says it: one call per field, with the whole value for a sequence slot. README paragraph and a Changes line. Version 0.9.0 (behaviour change). A short line in `cl-stack/docs/capabilities/schema.md` (separate docs PR on egao1980/cl-stack).
 
 ## Locked decisions
 
-- Existing behaviour is unchanged without the new option and calls, apart from the new warning.
-- The warning is a `style-warning`, so it does not fail a build. Before the release, check the dependents (a2a-protocol, ag-ui-protocol, acp-protocol, openapi-protocol, command-protocol, schema-protocol-* backends) for new warnings; a real unknown type there is a bug to file on that repo.
-- New exports: `make-schema`, `remove-schema`, `schema-type-warning`, `schema-type-warning-schema`, `schema-type-warning-slot`, `schema-type-warning-type`. Version 0.4.0 (minor). command-protocol moves to `make-schema` after the release (file it there).
-- Out of scope: #31 (`validate-value`, own contract `agent/validate-value-contract-3b71`), #34, #35. All four target 0.4.0; whoever lands second rebases and keeps one minor bump.
+- Signature of `validate-field` stays `(schema-name slot-name value)`; no new hook, no new export.
+- Breaking on purpose (no backward compat for now, user rule 2026-12-18): methods that expected one element per call now get the container. Search the dependents before the release (`gh search code validate-field --owner egao1980`; on 2026-12-25 only schema-protocol's own tests and the cl-stack-demos `schema-dump` demo, which checks a scalar slot) and fix any own dependent in the same work.
+- The hook's return value stays ignored, as for scalars.
+- `validate` of an instance and `validate-value` keep calling no hook (out of scope).
+- A `(:nil-is-absent t)` NIL in an optional sequence slot is absent: no hook call (unchanged).
+- Out of scope: hook calls during `(or …)` alternatives (they run inside the tentative parse today; file separately if it matters).
 
-## Checked in the live image (contract author, 2026-12-25)
+## Checked in the live image (contract author, 2026-12-25, SBCL 2.6.11, schema-protocol 0.8.0)
 
-- Before: 33 existing tests pass, the 16 new tests fail (`(:accessors nil)` is a CASE-FAILURE in `defschema`; `make-schema`, `remove-schema`, `schema-type-warning` undefined and not exported).
-- A throwaway prototype in the test package (not committed: a `defschema` wrapper plus a patched `%expand-slot` for accessors; `make-schema` through `defschema` for a name and `make-instance 'schema-class` for NIL; `remove-schema` through the registry and `(setf find-class)`; `:around` methods on `initialize-instance` / `reinitialize-instance` of `schema-class` for the type check, using `sb-ext:valid-type-specifier-p`) made 15 of the 16 pass, twice in the same image; the 16th checks the exports, which a prototype in the test package cannot give. No existing test triggers the new warning.
-- Traps met by the prototype: an `:after` method with the same specialisers as the existing `initialize-instance :after` on `schema-class` replaces it and the class stops registering; `sb-ext:valid-type-specifier-p` is SBCL-only, so the real check needs a portable route (CCL, ABCL) or a per-Lisp shim.
-- Note for the solver: `rove:run` on the test system reloads the systems; run single tests with `rove:run-test` while patching the image.
+- Before: 86 existing tests pass; 8 of the 9 new tests fail on their own assertions (per-element calls seen, no container call, empty list never reaches the hook). `validate-field-not-called-on-a-wrong-container` passes now and guards point 4.
+- A throwaway prototype (not committed): `parse-seq` wrapped to call `validate-field` on its result when the container kind was right, it is the outer container (`*schema-element*` false) and no issue was recorded while parsing it; plus an `:around` method on `validate-field` that skips the call while `*schema-element*` is true. With it all 95 tests passed. Removed again; the image was back to 8 failures.
+- Note for the solver: `parse-nested` binds `*schema-element*` to NIL, which is why nested instances keep their own hooks under that prototype.
