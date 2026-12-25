@@ -53,7 +53,12 @@
     (error 'schema-validation-error :issues (nreverse *schema-issues*))))
 
 (defgeneric validate-field (schema-name slot-name value)
-  (:documentation "Hook after type/constraint checks. SCHEMA-NAME and SLOT-NAME are symbols.")
+  (:documentation "Hook called by PARSE once per field, after its type and constraint checks.
+SCHEMA-NAME and SLOT-NAME are symbols; the return value is ignored.
+Scalar slot: VALUE is the parsed value (also after a constraint issue).
+Sequence slot (list, vector, sequence; #41): one call with the whole parsed
+container the slot will hold, after its elements; never with an element; not
+called when the field already has an issue (wrong container, length, element).")
   (:method (schema-name slot-name value)
     (declare (ignore schema-name slot-name))
     value))
@@ -359,7 +364,8 @@
     (when (and slot (not (member kind '(:or :vector :list :sequence :nested))))
       (dolist (msg (check-constraints slot value :lengths (not *schema-element*)))
         (record-issue path msg :value value :slot (%issue-slot schema slot)))
-      (when schema
+      (when (and schema (not *schema-element*))
+        ;; #41: an element of a sequence slot is never a field.
         (validate-field (class-name (schema-of schema))
                         (slot-definition-name slot)
                         value)))
@@ -380,6 +386,11 @@
     (unless fn
       (error 'schema-error :message "load serdes-protocol to use :format"))
     (funcall fn value :format format)))
+
+(defun %sequence-field-p (slot)
+  "True when SLOT's declared type is a sequence kind at top level (#41)."
+  (member (type-kind (normalize-type-spec (slot-definition-type slot)))
+          '(:vector :list :sequence)))
 
 (defun %parse-object (schema source &key coerce extra)
     (let* ((class (schema-of schema))
@@ -433,6 +444,10 @@
                                         raw)))
                              (setf v (parse-value (slot-definition-type slot) v class slot path
                                                   :coerce coerce))
+                             ;; #41: a sequence field gets one call with the whole value, when clean.
+                             (when (and (%sequence-field-p slot)
+                                        (eq *schema-issues* before))
+                               (validate-field (class-name class) name v))
                              (store v)))))
                     (use-value (value)
                       :report "Use this value for the field"

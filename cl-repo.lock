@@ -35,7 +35,7 @@
 ;;; the project files this lock was resolved from
 (:inputs
  (("schema-protocol.asd"
-   "sha256:f311b61f576e3dcf5bf3cb77cf44abc3ca4766d272c40f145d3de8249ee28680")))
+   "sha256:ade4c33e8ca0507d77b818d6186d33c195e6d5caa818bd0dd5c2ed997c69173a")))
 ;;; the Lisps this lock was resolved for, with their features
 (:lisps
  (("sbcl" :features
