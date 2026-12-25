@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.3.7** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.4.0** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -107,6 +107,7 @@ Coerced strings never go through the Lisp reader or `intern`:
 (defgeneric validate-object (object))          ; :after methods
 (defgeneric validate-field (schema-name slot-name value))
 (defgeneric coerce-field (schema-name slot-name value))
+(defgeneric dump-field (schema-name slot-name value)) ; one call per slot DUMP writes
 
 (defmacro defenum (name &body members))
 ```
@@ -115,7 +116,13 @@ Coerced strings never go through the Lisp reader or `intern`:
 
 `emit-schema` / `parse-schema` `:format` is the **schema document** kind (`:json`, `:xsd`, `:arrow`, `:avro`). Implementors register with `register-schema-format`. Unknown format → `schema-unknown-format`. Default `*schema-format*` is `:json`.
 
+**`dump-field`** (0.4.0, #34) is the dump-side twin of `coerce-field`. `dump` calls it once for each slot it writes (wire slot, `:dump` not NIL, bound) with the object's class name, the slot name and the slot value, and writes the result as is. Computed fields and extras do not go through it. The default is type-directed: a `list` or `(list X)` slot dumps as a simple vector of the dumped elements, NIL as `#()` (JSON `[]`); every other slot dumps as before (nested schema objects to hash tables, vectors element-wise, a list in a `t` slot stays a list). `:as :plist` / `:alist` carry the same values. Specialize with `eql` on the names; `call-next-method` gives the default.
+
 Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `number must be in [1, 10]`; the same for `string length` and `sequence length`.
+
+## Changes
+
+- 0.4.0 (#34): new `dump-field` generic function; `list` / `(list X)` slots dump as vectors, NIL as `#()` (was a Lisp list, and NIL). Breaking for callers that expected lists.
 
 ## Non-goals (0.1.0)
 
