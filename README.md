@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.9.0** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.9.1** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -152,6 +152,7 @@ Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `num
 
 ## Changes
 
+- 0.9.1 (#50): `:coerce t` rounds subnormal decimals correctly on ABCL (`"4.9e-324"` was `0.0d0`).
 - 0.9.0 (#41): `validate-field` runs once per sequence field with the whole container, never per element. Breaking for methods that expected elements.
 - 0.8.0 (#43, #46, #47, #48): `parse` signals `schema-field-invalid` inside the field restarts; `skip-field` and `use-default` exported; `remove-schema` refuses `schema-object`; ABCL detects unknown slot types.
 - 0.7.0 (#32): `defschema` option `(:accessors nil)` and slot `:accessor nil`; `make-schema`, `remove-schema`; `schema-type-warning` for unknown slot types at definition.

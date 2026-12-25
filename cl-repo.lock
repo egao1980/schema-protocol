@@ -1,19 +1,19 @@
 ;;; cl-repo.lock -- auto-generated, do not edit
 ((:system "alexandria" :version "1.0.1" :index-digest
   "sha256:d494ab8de2265f0ddd53b8a364fdfa9cfabce955e59c050a1f1df87ba907261b"
-  :registry "https://ghcr.io" :lisps ("abcl"))
+  :registry "https://ghcr.io" :lisps ("ccl" "abcl"))
  (:system "bordeaux-threads" :version "0.9.4.1" :index-digest
   "sha256:6aea44ac7fd7d2f0275fc6639b689f70431e51846f9faa2422f290e7a845463a"
-  :registry "https://ghcr.io" :lisps ("abcl"))
+  :registry "https://ghcr.io" :lisps ("ccl" "abcl"))
  (:system "closer-mop" :version "1.0.0.1" :index-digest
   "sha256:1f7d4d834dfcfb8dd31ab6a40c558fd18769afe1028e00a26562f7a56cedc7a4"
   :registry "https://ghcr.io")
  (:system "dissect" :version "1.0.0" :index-digest
   "sha256:64c43441ed71b129ec7972e9f62279bfdb0c781a1c95441e781be98732ad9c6b"
-  :registry "https://ghcr.io" :lisps ("abcl"))
+  :registry "https://ghcr.io" :lisps ("ccl" "abcl"))
  (:system "global-vars" :version "1.0.0" :index-digest
   "sha256:2ee2b7ba9d2cc298cb8d4556822c7aded9437e3ce080e1162f9da5c3a5ac0fd7"
-  :registry "https://ghcr.io" :lisps ("abcl"))
+  :registry "https://ghcr.io" :lisps ("ccl" "abcl"))
  (:system "process-protocol" :version "0.14.0" :index-digest
   "sha256:9bb820b4be59f192d88126bab0965979692d8424685aaacf85fd9e114f4fc22d"
   :registry "https://ghcr.io")
@@ -25,17 +25,17 @@
   :registry "https://ghcr.io")
  (:system "trivial-features" :version "1.0.2" :index-digest
   "sha256:433c8dcbd97c2124d8892a31add7e5bcffdc0bfa5ede0790585903133beaafe8"
-  :registry "https://ghcr.io" :lisps ("abcl"))
+  :registry "https://ghcr.io" :lisps ("ccl" "abcl"))
  (:system "trivial-garbage" :version "0.21.2" :index-digest
   "sha256:2102aeefb7576aa2c30db2cacc83509cde10782ca7ff7aafad214d3d4b8b487a"
-  :registry "https://ghcr.io" :lisps ("abcl"))
+  :registry "https://ghcr.io" :lisps ("ccl" "abcl"))
  (:system "trivial-gray-streams" :version "2.1.0.1" :index-digest
   "sha256:1f7be86321371fe6541d1e721e6785104b78e6648c48bbd385bba21b6e4dbb99"
-  :registry "https://ghcr.io" :lisps ("abcl")))
+  :registry "https://ghcr.io" :lisps ("ccl" "abcl")))
 ;;; the project files this lock was resolved from
 (:inputs
  (("schema-protocol.asd"
-   "sha256:ade4c33e8ca0507d77b818d6186d33c195e6d5caa818bd0dd5c2ed997c69173a")))
+   "sha256:33cc5aed2a57b7e6887ded75ccd1fa99ba95f0ff494020820d1c3ca63028cc0d")))
 ;;; the Lisps this lock was resolved for, with their features
 (:lisps
  (("sbcl" :features
@@ -49,6 +49,19 @@
     :sb-core-compression :sb-ldb :sb-package-locks :sb-thread :sb-unicode :sbcl
     :unix)
    :systems nil)
+  ("ccl" :features
+   (:asdf3.3 :asdf3.2 :asdf3.1 :asdf3 :asdf2 :asdf :os-macosx :os-unix
+    :asdf-unicode :ros.init :primary-classes :common-lisp :openmcl :ccl
+    :ccl-1.2 :ccl-1.3 :ccl-1.4 :ccl-1.5 :ccl-1.6 :ccl-1.7 :ccl-1.8 :ccl-1.9
+    :ccl-1.10 :ccl-1.11 :ccl-1.12 :ccl-1.13 :ccl-1.14 :clozure
+    :clozure-common-lisp :ansi-cl :ieee-floating-point :unix
+    :openmcl-unicode-strings :ipv6 :openmcl-native-threads :openmcl-partial-mop
+    :mcl-common-mop-subset :openmcl-mop-2 :openmcl-private-hash-tables
+    :package-local-nicknames :arm64 :arm64-target :arm64-host
+    :darwinarm64-target :darwinarm64-host :darwin-host :darwin-target
+    :64-bit-target :64-bit-host :darwin :little-endian-target
+    :little-endian-host)
+   :systems ("asdf" "asdf-package-system" "uiop"))
   ("abcl" :features
    (:asdf3.3 :asdf3.2 :asdf3.1 :asdf3 :asdf2 :asdf :os-macosx :os-unix
     :asdf-unicode :ros.init :nio :virtual-threads :aarch64 :unix :darwin

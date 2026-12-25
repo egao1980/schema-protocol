@@ -229,6 +229,27 @@
       (let ((v (parse-integer string :start start :radix 10)))
         (if (char= (char string 0) #\-) (- v) v)))))
 
+(defun %rational-to-double (r)
+  "Positive rational R below double range → the nearest double-float, ties to even."
+  ;; Not COERCE: ABCL 1.9.3 Ratio.doubleValue is often 1 ulp off and gives
+  ;; 0 for most subnormals (#50). Round once to an integer of 53 bits
+  ;; (fewer for subnormals: units of 2^-1074), then scale exactly.
+  (let* ((n (numerator r))
+         (d (denominator r))
+         ;; 2^(e-1) < R < 2^(e+1), so R * 2^(53-e) is in (2^52, 2^54).
+         (shift (- 53 (- (integer-length n) (integer-length d)))))
+    (flet ((scaled (s)
+             ;; R * 2^S as integers (numerator, denominator).
+             (if (minusp s)
+                 (values n (ash d (- s)))
+                 (values (ash n s) d))))
+      (multiple-value-bind (num den) (scaled shift)
+        (when (>= num (ash den 53))
+          (decf shift)))
+      (setf shift (min shift 1074))
+      (multiple-value-bind (num den) (scaled shift)
+        (scale-float (float (round num den) 1d0) (- shift))))))
+
 (defun %parse-decimal-text (string &key float)
   "[+-]digits[.digits][(e|E)[+-]digits] → number, or NIL.
 No point and no exponent gives an integer (FLOAT true: a double-float),
@@ -283,7 +304,7 @@ anything else a correctly rounded double-float. NIL beyond double range."
                        ;; Past MAX + half an ulp (2^970) rounds to infinity.
                        (>= r (+ (rational most-positive-double-float) (expt 2 970)))
                           nil
-                          (signed (coerce r 'double-float)))))))))))))))
+                          (signed (%rational-to-double r)))))))))))))))
 
 (defun coerce-scalar (spec value)
   "Return (values new-value t) or (values value nil)."
