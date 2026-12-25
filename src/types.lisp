@@ -372,3 +372,28 @@ anything else a correctly rounded double-float. NIL beyond double range."
   (or (and slot (slot-element-type slot))
       (let ((args (%type-args spec)))
         (when args (first args)))))
+
+(defun %lisp-type-known-p (spec)
+  "True when SPEC is a valid Lisp type specifier."
+  #+sbcl (sb-ext:valid-type-specifier-p spec)
+  #+ccl (and (ccl:type-specifier-p spec) t)
+  #-(or sbcl ccl)
+  ;; Probe: may misjudge a DEFTYPE whose SATISFIES predicate errors on NIL.
+  (handler-case (progn (typep nil spec) t)
+    (error () nil)))
+
+(defun ensure-known-type (spec)
+  "Signal SCHEMA-UNKNOWN-TYPE unless SPEC names a schema type.
+   Walks OR alternatives and sequence element types."
+  (let* ((norm (normalize-type-spec spec))
+         (kind (type-kind norm)))
+    (case kind
+      (:or (mapc #'ensure-known-type (%type-args norm)))
+      ((:vector :list :sequence)
+       (let ((elt (first (%type-args norm))))
+         (when (and elt (not (eq elt '*)))
+           (ensure-known-type elt))))
+      ((:lisp :integer :number :real :float)
+       (unless (%lisp-type-known-p norm)
+         (error 'schema-unknown-type :spec spec))))
+    spec))

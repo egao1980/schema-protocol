@@ -116,13 +116,17 @@
     (multiple-value-bind (v ok) (gethash k table)
       (when ok (return (values v t k))))))
 
+(defun %issue-slot (schema slot)
+  "Slot name for an issue; NIL for a bare value (no SCHEMA)."
+  (and schema slot (slot-definition-name slot)))
+
 (defun parse-or (spec value schema slot path &key coerce)
   (dolist (alt (%type-args spec)
-           (progn
-             (record-issue path (format nil "expected one of ~S" spec)
-                           :value value
-                           :slot (and slot (slot-definition-name slot)))
-             value))
+               (progn
+                 (record-issue path (format nil "expected one of ~S" spec)
+                               :value value
+                               :slot (%issue-slot schema slot))
+                 value))
     (let ((*schema-issues* nil))
       (let ((got (parse-value alt value schema slot path :coerce coerce)))
         (unless *schema-issues*
@@ -144,12 +148,12 @@
                 (t
                  (record-issue path (format nil "expected ~S" spec)
                                :value value
-                               :slot (and slot (slot-definition-name slot)))
+                               :slot (%issue-slot schema slot))
                  (return-from parse-seq value)))))
     ;; Field lengths bound the outermost container only.
     (when (and slot (not *schema-element*))
       (dolist (msg (check-constraints slot seq))
-        (record-issue path msg :value seq :slot (slot-definition-name slot))))
+        (record-issue path msg :value seq :slot (%issue-slot schema slot))))
     (if (null elt)
         seq
         (let ((*schema-element* t))
@@ -290,6 +294,8 @@
     nil))
 
 (defun parse-value (spec value schema slot path &key coerce)
+  "SCHEMA NIL is a bare value (VALIDATE-VALUE): SLOT only carries options,
+   issues get no slot name and no VALIDATE-FIELD hook runs."
   (let* ((enum-part (or (%enum-conjunct spec)
                         (and schema slot
                              (inherited-enum-type schema
@@ -317,7 +323,7 @@
          (unless canon
            (record-issue path (format nil "expected ~S" spec)
                          :value value
-                         :slot (and slot (slot-definition-name slot)))
+                         :slot (%issue-slot schema slot))
            (return-from parse-value value))
          (setf value canon)))
       (:member
@@ -325,28 +331,29 @@
          (unless canon
            (record-issue path (format nil "expected ~S" spec)
                          :value value
-                         :slot (and slot (slot-definition-name slot)))
+                         :slot (%issue-slot schema slot))
            (return-from parse-value value))
          (setf value canon)))
       (:eql
        (unless (tag-matches-p (second spec) value)
          (record-issue path (format nil "expected ~S" spec)
                        :value value
-                       :slot (and slot (slot-definition-name slot)))
+                       :slot (%issue-slot schema slot))
          (return-from parse-value value))
        (setf value (second spec))))
     (when (and (not (member kind '(:or :vector :list :sequence :nested :enum :member :eql)))
                (not (schema-typep value spec)))
       (record-issue path (format nil "expected ~S" spec)
                     :value value
-                    :slot (and slot (slot-definition-name slot)))
+                    :slot (%issue-slot schema slot))
       (return-from parse-value value))
     (when (and slot (not (member kind '(:or :vector :list :sequence :nested))))
       (dolist (msg (check-constraints slot value :lengths (not *schema-element*)))
-        (record-issue path msg :value value :slot (slot-definition-name slot)))
-      (validate-field (class-name (schema-of schema))
-                      (slot-definition-name slot)
-                      value))
+        (record-issue path msg :value value :slot (%issue-slot schema slot)))
+      (when schema
+        (validate-field (class-name (schema-of schema))
+                        (slot-definition-name slot)
+                        value)))
     value))
 
 (defun %maybe-decode (source format)
@@ -527,6 +534,49 @@
 (defun validp (schema value &key coerce extra)
   (handler-case
       (progn (validate schema value :coerce coerce :extra extra) t)
+    (schema-validation-error () nil)))
+
+(defun validate-value (type value &key coerce min-length max-length minimum maximum
+                                    pattern format)
+  "Check VALUE against the schema type TYPE as a slot of TYPE with these
+   options would. Return the value that slot would hold after PARSE (coerced
+   when COERCE; a nested schema type gives an instance). Otherwise signal
+   SCHEMA-VALIDATION-ERROR with every issue, paths relative to VALUE, with a
+   USE-VALUE restart that returns its value unchecked. A TYPE that names no
+   type signals SCHEMA-UNKNOWN-TYPE. No schema class is made."
+  (ensure-known-type type)
+  (multiple-value-bind (result issues)
+      (let ((options (make-instance 'value-options
+                                    :format format :pattern pattern
+                                    :min-length min-length :max-length max-length
+                                    :minimum minimum :maximum maximum))
+            (*schema-collecting* t)
+            (*schema-issues* nil)
+            (*schema-path* nil)
+            (*schema-element* nil))
+        (values (parse-value type value nil options nil :coerce coerce)
+                (reverse *schema-issues*)))
+    (if issues
+        (restart-case (error 'schema-validation-error :issues issues)
+          (use-value (new)
+            :report "Return a value in its place, unchecked."
+            :interactive (lambda ()
+                           (format *query-io* "Value (evaluated): ")
+                           (force-output *query-io*)
+                           (list (eval (read *query-io*))))
+            new))
+        result)))
+
+(defun value-valid-p (type value &key coerce min-length max-length minimum maximum
+                                   pattern format)
+  "T when VALIDATE-VALUE accepts VALUE, else NIL. Errors other than
+   SCHEMA-VALIDATION-ERROR (an unknown TYPE) pass through."
+  (handler-case
+      (progn (validate-value type value :coerce coerce
+                                        :min-length min-length :max-length max-length
+                                        :minimum minimum :maximum maximum
+                                        :pattern pattern :format format)
+        t)
     (schema-validation-error () nil)))
 
 (defun dump-value (value)

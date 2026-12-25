@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.5.0** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.6.0** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -85,6 +85,8 @@ Coerced strings never go through the Lisp reader or `intern`:
 
 **Instances:** `validate` / `validp` / `parse` accept an instance only if it is of the requested schema class or a subclass.
 
+**One value, no schema (0.6.0, #31):** `(validate-value type value &key coerce min-length max-length minimum maximum pattern format)` checks VALUE as a slot of TYPE with those options would: same checks, coercion and messages. It returns the parsed value (an instance for a schema type) or signals `schema-validation-error`; issue paths are relative to the value (`nil`, `(1)`, `("x")`) and the slot is `nil` outside a nested schema. A `use-value` restart returns its value unchecked. `value-valid-p` (same arguments) answers `t` / `nil`. A TYPE that names no type signals `schema-unknown-type` (a `schema-error`). No schema class is made and no `validate-field` hook runs for the value itself.
+
 **`t` slots:** `dump` passes conses through with their shape, so an alist or dotted pair reaches the JSON layer as is (0.3.7).
 
 **Extras** (`:extra :allow`, inherited): leftover keys live in `schema-extras` as an equal hash-table (or `:as :alist`). Same bag is merged back on `dump`; with `:as :plist` an extras key that has no keyword yet stays a string key (outside input never interns, 0.3.6). `:ignore` drops them; `:forbid` (default) errors. `make-instance` leftover initargs go in the bag. Slot `:aliases` are consumed and never leak into extras.
@@ -102,6 +104,8 @@ Coerced strings never go through the Lisp reader or `intern`:
 ```lisp
 (defgeneric schema-of (designator))
 (defgeneric validate (schema value &key coerce extra format))
+(defun validate-value (type value &key coerce min-length max-length minimum maximum pattern format))
+(defun value-valid-p (type value &key …))       ; same keys
 (defgeneric parse (schema source &key coerce extra format))
 (defgeneric dump (object &key as include-computed format))
 (defun emit-schema (schema &key format …))     ; JSON Schema / XSD / Arrow / Avro
@@ -128,6 +132,7 @@ Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `num
 
 ## Changes
 
+- 0.6.0 (#31): `validate-value`, `value-valid-p` and `schema-unknown-type`: check one value against a bare type.
 - 0.5.0 (#35): class option `(:nil-is-absent t|nil)` and export `schema-nil-is-absent-p`.
 - 0.4.1 (#39): `parse` takes a vector for a `list` / `(list X)` slot without `:coerce`, so `dump` output parses back.
 - 0.4.0 (#34): new `dump-field` generic function; `list` / `(list X)` slots dump as vectors, NIL as `#()` (was a Lisp list, and NIL). Breaking for callers that expected lists.

@@ -43,3 +43,10 @@
                      (schema-unknown-format-format c)
                      (schema-error-message c)))))
 
+(define-condition schema-unknown-type (schema-error)
+  ((spec :initarg :spec :reader schema-unknown-type-spec))
+  (:report (lambda (c s)
+             (format s "Unknown type ~S~@[: ~A~]"
+                     (schema-unknown-type-spec c)
+                     (schema-error-message c)))))
+

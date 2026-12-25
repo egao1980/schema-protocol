@@ -123,6 +123,10 @@
    #:schema-issue-value
    #:schema-issue-slot
    #:make-schema-issue
-   #:dump-field))
+   #:dump-field
+   #:validate-value
+   #:value-valid-p
+   #:schema-unknown-type
+   #:schema-unknown-type-spec))
 
 (in-package #:schema-protocol)
