@@ -18,7 +18,8 @@
                 #:effective-slot-definition-class
                 #:compute-effective-slot-definition
                 #:standard-direct-slot-definition
-                #:standard-effective-slot-definition)
+                #:standard-effective-slot-definition
+                #:ensure-class)
   (:export
    ;; metaclass / objects
    #:schema-class
@@ -42,6 +43,8 @@
    #:schema-of
    #:find-schema
    #:list-schemas
+   #:make-schema
+   #:remove-schema
    #:schema-slots
    #:schema-slot
    #:finalize-schema
@@ -118,6 +121,10 @@
    #:schema-unknown-name
    #:schema-unknown-format
    #:schema-unknown-format-format
+   #:schema-type-warning
+   #:schema-type-warning-schema
+   #:schema-type-warning-slot
+   #:schema-type-warning-type
    #:schema-issue-path
    #:schema-issue-message
    #:schema-issue-value

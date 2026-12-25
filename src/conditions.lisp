@@ -50,3 +50,18 @@
                      (schema-unknown-type-spec c)
                      (schema-error-message c)))))
 
+(define-condition schema-type-warning (style-warning)
+  ((schema :initarg :schema :initform nil :reader schema-type-warning-schema)
+   (slot :initarg :slot :reader schema-type-warning-slot)
+   (type :initarg :type :reader schema-type-warning-type))
+  (:documentation "A schema slot's type names a type not known when the class is defined.
+SCHEMA is the class name (NIL for an anonymous class), SLOT the slot name,
+TYPE the slot's whole type spec as written. A style warning: forward
+references stay legal. A handler keeps the definition with MUFFLE-WARNING;
+a non-local exit abandons it part-way.")
+  (:report (lambda (c s)
+             (format s "Schema ~S: slot ~S has a type not known yet: ~S"
+                     (schema-type-warning-schema c)
+                     (schema-type-warning-slot c)
+                     (schema-type-warning-type c)))))
+

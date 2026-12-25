@@ -196,7 +196,47 @@ COMPUTE-EFFECTIVE-SLOT-DEFINITION. NIL keeps the implementation's type.")
        (error 'schema-error
               :message (format nil "bad :tag option ~S" value))))))
 
-(defmethod initialize-instance :after ((class schema-class) &key name extra key-style tag variants (annotations nil annotations-p) (nil-is-absent nil nil-is-absent-p) &allow-other-keys)
+;;; Type check at definition (#32). ENUM-OF (enum.lisp) and
+;;; %LISP-TYPE-KNOWN-P (types.lisp) load later: late binding is safe, as the
+;;; only schema class defined before them (SCHEMA-OBJECT) has a T slot,
+;;; decided before either is called.
+
+(defun %type-known-p (spec self)
+  "Every type SPEC names is known now. SELF is the class's own name."
+  (cond
+    ((or (eq spec t) (keywordp spec) (and self (eq spec self))) t)
+    ((typep spec 'class) t)
+    ((symbolp spec)
+     (or (and (enum-of spec) t)
+         (and (find-class spec nil) t)
+         (%lisp-type-known-p spec)))
+    ((consp spec)
+     (case (first spec)
+       ((or and not)
+        (every (lambda (s) (%type-known-p s self)) (rest spec)))
+       ((list vector sequence)
+        (or (null (rest spec))
+            (eq (second spec) '*)
+            (%type-known-p (second spec) self)))
+       ((member eql satisfies enum function values) t)
+       (t (%lisp-type-known-p spec))))
+    (t nil)))
+
+(defun %warn-unknown-slot-types (class)
+  "One SCHEMA-TYPE-WARNING per direct slot of CLASS with an unknown type, in order."
+  (let ((self (class-name class)))
+    (dolist (slot (class-direct-slots class))
+      (let ((spec (slot-definition-type slot)))
+        (unless (%type-known-p spec self)
+          (warn 'schema-type-warning
+                :schema self
+                :slot (slot-definition-name slot)
+                :type spec))))))
+
+(defun %apply-class-options (class name extra key-style tag variants
+                             annotations annotations-p
+                             nil-is-absent nil-is-absent-p check-types)
+  "Shared body of the two :AFTER methods: options, type check, registry."
   (when annotations-p
     (setf (schema-class-annotations class) annotations))
   (when extra
@@ -209,24 +249,23 @@ COMPUTE-EFFECTIVE-SLOT-DEFINITION. NIL keeps the implementation's type.")
     (%apply-tag-option class tag))
   (when variants
     (setf (schema-class-variants class) (%class-option variants)))
+  ;; Before the registry write: a handler that exits leaves a first
+  ;; definition unregistered.
+  (when check-types
+    (%warn-unknown-slot-types class))
   (when name
     (setf (gethash name *schema-registry*) class)))
 
-(defmethod reinitialize-instance :after ((class schema-class) &key name extra key-style tag variants (annotations nil annotations-p) (nil-is-absent nil nil-is-absent-p) &allow-other-keys)
-  (when annotations-p
-    (setf (schema-class-annotations class) annotations))
-  (when extra
-    (setf (schema-class-extra class) (%class-option extra)))
-  (when key-style
-    (setf (schema-class-key-style class) (%class-option key-style)))
-  (when nil-is-absent-p
-    (setf (schema-class-nil-is-absent class) (%nil-is-absent-option nil-is-absent)))
-  (when tag
-    (%apply-tag-option class tag))
-  (when variants
-    (setf (schema-class-variants class) (%class-option variants)))
-  (when name
-    (setf (gethash name *schema-registry*) class)))
+(defmethod initialize-instance :after ((class schema-class) &key name extra key-style tag variants (annotations nil annotations-p) (nil-is-absent nil nil-is-absent-p) &allow-other-keys)
+  (%apply-class-options class name extra key-style tag variants
+                        annotations annotations-p
+                        nil-is-absent nil-is-absent-p t))
+
+(defmethod reinitialize-instance :after ((class schema-class) &key name extra key-style tag variants (annotations nil annotations-p) (nil-is-absent nil nil-is-absent-p) (direct-slots nil direct-slots-p) &allow-other-keys)
+  (declare (ignore direct-slots))
+  (%apply-class-options class name extra key-style tag variants
+                        annotations annotations-p
+                        nil-is-absent nil-is-absent-p direct-slots-p))
 
 (defclass schema-object ()
   ((%extras :initform nil :initarg :extras :wire nil :dump nil :optional t))
@@ -248,6 +287,17 @@ COMPUTE-EFFECTIVE-SLOT-DEFINITION. NIL keeps the implementation's type.")
       (class class)
       (errorp (error 'schema-unknown :name name :message "not a schema-class"))
       (t nil))))
+
+(defun remove-schema (name)
+  "Forget the schema NAME: drop its registry entry and unbind (FIND-CLASS NAME).
+T when NAME named a schema, else NIL and nothing changes. Instances made
+before keep working; methods specialised on NAME stay."
+  (let ((class (and name (symbolp name) (find-schema name nil))))
+    (when class
+      (remhash name *schema-registry*)
+      (when (eq (find-class name nil) class)
+        (setf (find-class name) nil))
+      t)))
 
 (defun list-schemas ()
   (loop for name being the hash-keys of *schema-registry*
