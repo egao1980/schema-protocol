@@ -139,6 +139,13 @@
     (ok (eq t (remove-schema '%rm-ms-32)))
     (ok (= before (length (list-schemas))))))
 
+(deftest remove-schema-refuses-schema-object
+  ;; #47: the root mixin stays; later DEFSCHEMA still works.
+  (ok (signals (remove-schema 'schema-object) 'schema-error))
+  (ok (eq (find-class 'schema-object) (find-class 'schema-object nil)))
+  (ok (find-schema 'schema-object nil))
+  (ok (typep (make-schema 'ms-after-47 '((x integer))) 'schema-class)))
+
 ;;; 4. Type check at definition
 
 (deftest unknown-slot-type-warns-at-definition
