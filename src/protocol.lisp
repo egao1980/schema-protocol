@@ -134,7 +134,8 @@
          (seq (cond
                 ((and (eq kind :list) (listp value)) value)
                 ((and (eq kind :vector) (vectorp value) (not (stringp value))) value)
-                ((and coerce (eq kind :list) (vectorp value) (not (stringp value)))
+                ((and (eq kind :list) (vectorp value) (not (stringp value)))
+                 ;; DUMP writes list slots as vectors (JSON arrays): read them back (#39).
                  (coerce value 'list))
                 ((and coerce (eq kind :vector) (listp value))
                  (coerce value 'vector))

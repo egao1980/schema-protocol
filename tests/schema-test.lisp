@@ -601,3 +601,17 @@
   (register-enum 'runtime-color '((:red 1) (:blue 2 :aliases ("azure"))))
   (ok (eql 2 (enum-number 'runtime-color :blue)))
   (ok (eq :blue (enum-canonical 'runtime-color "azure"))))
+
+(defschema %rt-list ()
+  (names (list string))
+  (items list :optional t))
+
+(deftest parse-accepts-dumped-list-slots
+  ;; #39: DUMP writes (LIST X) slots as vectors; PARSE takes them back as lists.
+  (let* ((o (make-instance '%rt-list :names '("a" "b") :items '(1 2)))
+         (round (parse '%rt-list (dump o))))
+    (ok (equal '("a" "b") (slot-value round 'names)))
+    (ok (equal '(1 2) (slot-value round 'items))))
+  (ok (equal '("x") (slot-value (parse '%rt-list (%ht "names" #("x"))) 'names)))
+  (ok (null (slot-value (parse '%rt-list (%ht "names" #())) 'names)))
+  (ok (signals (parse '%rt-list (%ht "names" "ab")) 'schema-validation-error)))
