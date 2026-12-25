@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.7.0** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.8.0** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -74,6 +74,18 @@ Pydantic is the *feature checklist* (nested models, validators, computed fields,
 
 **Coercion is opt-in** (`:coerce t`) plus `coerce-field` methods. Restarts: `use-value`, `skip-field`, `use-default` around each field.
 
+**Field restarts (0.8.0, #43):** `parse` signals `schema-field-invalid` (a plain condition, not an error; reader `schema-field-invalid-issue`) for each field issue: type mismatch, constraint, missing required field. The field's restarts are active then. Taking one drops that field's issues; declining collects them into the `schema-validation-error` raised after all fields, as before. Alternatives of an `(or …)` type do not signal.
+
+```lisp
+(stack-schema:defschema person ()
+  (name string)
+  (age integer :optional t))
+
+(handler-bind ((stack-schema:schema-field-invalid
+                 (lambda (c) (declare (ignore c)) (invoke-restart 'stack-schema:skip-field))))
+  (stack-schema:parse 'person '(:name "Ada" :age "old")))   ; age left unset
+```
+
 Coerced strings never go through the Lisp reader or `intern`:
 - `integer`: `[+-]digits` (ASCII, at most 4300 characters).
 - `number` / `real` / `float`: ASCII decimal, `[+-]digits[.digits][e[+-]digits]` (also `.5`, `5.`). No point and no exponent → integer (`float` → double); otherwise a correctly rounded `double-float`, whatever `*read-default-float-format*` says. Past the double range → rejected; below it → `0d0`.
@@ -101,9 +113,9 @@ Coerced strings never go through the Lisp reader or `intern`:
 
 **Accessors (0.7.0, #32):** `(:accessors nil)` in `defschema` defines no default accessors; an explicit `:accessor name` still counts. Slot option `:accessor nil` drops one accessor. A slot without an accessor may be named by a locked symbol (`cl:count`).
 
-**Run-time schemas (0.7.0, #32):** `(make-schema name slots &key superclasses documentation extra key-style tag annotations nil-is-absent)` takes `defschema` slot forms and returns the class; it defines no functions (`:accessor` signals `schema-error`). NAME NIL makes an anonymous class, not in `list-schemas`; pass the class object to `parse` / `dump`. `(remove-schema name)` drops a registered schema and its `find-class` name, `T` or `NIL`; old instances keep working.
+**Run-time schemas (0.7.0, #32):** `(make-schema name slots &key superclasses documentation extra key-style tag annotations nil-is-absent)` takes `defschema` slot forms and returns the class; it defines no functions (`:accessor` signals `schema-error`). NAME NIL makes an anonymous class, not in `list-schemas`; pass the class object to `parse` / `dump`. `(remove-schema name)` drops a registered schema and its `find-class` name, `T` or `NIL`; old instances keep working. `(remove-schema 'schema-object)` signals `schema-error` (0.8.0, #47).
 
-**Type check (0.7.0, #32):** a slot type not known at definition (`defschema`, `defclass … (:metaclass schema-class)`, `make-schema`) signals `schema-type-warning`, a `style-warning` (readers `-schema`, `-slot`, `-type`), once per slot. Forward references stay legal: the class works once the type exists. A handler keeps the definition with `muffle-warning`. SBCL and CCL detect unknown types; ABCL fails open (no warning).
+**Type check (0.7.0, #32):** a slot type not known at definition (`defschema`, `defclass … (:metaclass schema-class)`, `make-schema`) signals `schema-type-warning`, a `style-warning` (readers `-schema`, `-slot`, `-type`), once per slot. Forward references stay legal: the class works once the type exists. A handler keeps the definition with `muffle-warning`. SBCL, CCL and ABCL (0.8.0, #46) detect unknown types; other Lisps probe with `typep`.
 
 ## Protocol
 
@@ -138,6 +150,7 @@ Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `num
 
 ## Changes
 
+- 0.8.0 (#43, #46, #47, #48): `parse` signals `schema-field-invalid` inside the field restarts; `skip-field` and `use-default` exported; `remove-schema` refuses `schema-object`; ABCL detects unknown slot types.
 - 0.7.0 (#32): `defschema` option `(:accessors nil)` and slot `:accessor nil`; `make-schema`, `remove-schema`; `schema-type-warning` for unknown slot types at definition.
 - 0.6.0 (#31): `validate-value`, `value-valid-p` and `schema-unknown-type`: check one value against a bare type.
 - 0.5.0 (#35): class option `(:nil-is-absent t|nil)` and export `schema-nil-is-absent-p`.

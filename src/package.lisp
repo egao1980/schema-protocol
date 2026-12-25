@@ -134,6 +134,10 @@
    #:validate-value
    #:value-valid-p
    #:schema-unknown-type
-   #:schema-unknown-type-spec))
+   #:schema-unknown-type-spec
+   #:schema-field-invalid
+   #:schema-field-invalid-issue
+   #:skip-field
+   #:use-default))
 
 (in-package #:schema-protocol)

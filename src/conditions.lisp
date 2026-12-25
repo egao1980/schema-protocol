@@ -29,6 +29,17 @@
                                          (schema-issue-message i)))
                                issues))))))
 
+(define-condition schema-field-invalid (condition)
+  ((issue :initarg :issue :reader schema-field-invalid-issue))
+  (:documentation "Signalled (SIGNAL, not ERROR) by PARSE for each field issue, inside the
+   field's USE-VALUE, SKIP-FIELD and USE-DEFAULT restarts. Declined: the issue is
+   collected into the SCHEMA-VALIDATION-ERROR raised after all fields.")
+  (:report (lambda (c s)
+             (let ((i (schema-field-invalid-issue c)))
+               (format s "Invalid field ~A: ~A"
+                       (%format-path (schema-issue-path i))
+                       (schema-issue-message i))))))
+
 (define-condition schema-unknown (schema-error)
   ((name :initarg :name :reader schema-unknown-name))
   (:report (lambda (c s)

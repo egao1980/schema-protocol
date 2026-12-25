@@ -291,7 +291,10 @@ COMPUTE-EFFECTIVE-SLOT-DEFINITION. NIL keeps the implementation's type.")
 (defun remove-schema (name)
   "Forget the schema NAME: drop its registry entry and unbind (FIND-CLASS NAME).
 T when NAME named a schema, else NIL and nothing changes. Instances made
-before keep working; methods specialised on NAME stay."
+before keep working; methods specialised on NAME stay. SCHEMA-OBJECT, the
+root every schema inherits, signals SCHEMA-ERROR."
+  (when (eq name 'schema-object)
+    (error 'schema-error :message "remove-schema: SCHEMA-OBJECT is the root of every schema"))
   (let ((class (and name (symbolp name) (find-schema name nil))))
     (when class
       (remhash name *schema-registry*)

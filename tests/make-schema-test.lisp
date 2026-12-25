@@ -100,6 +100,18 @@
       (ok (equal "Ada" (gethash "firstName" out)))
       (ok (eql 2 (gethash "more" out))))))
 
+(deftest make-schema-nil-is-absent
+  ;; #48: the :nil-is-absent keyword, named and anonymous.
+  (dolist (name '(%ms-nia-48 nil))
+    (let* ((class (make-schema name '((id integer) (note string :optional t))
+                               :nil-is-absent t))
+           (o (parse class '(:id 1 :note nil))))
+      (ok (schema-nil-is-absent-p class))
+      (ok (null (slot-value o 'note)))
+      (ok (not (nth-value 1 (gethash "note" (dump o)))))
+      (ok (validp class o))))
+  (ok (not (schema-nil-is-absent-p (make-schema nil '((id integer)))))))
+
 (deftest make-schema-redefines
   (make-schema '%ms-redef-32 '((a integer)))
   (make-schema '%ms-redef-32 '((b string)))
@@ -139,6 +151,13 @@
     (ok (eq t (remove-schema '%rm-ms-32)))
     (ok (= before (length (list-schemas))))))
 
+(deftest remove-schema-refuses-schema-object
+  ;; #47: the root mixin stays; later DEFSCHEMA still works.
+  (ok (signals (remove-schema 'schema-object) 'schema-error))
+  (ok (eq (find-class 'schema-object) (find-class 'schema-object nil)))
+  (ok (find-schema 'schema-object nil))
+  (ok (typep (make-schema 'ms-after-47 '((x integer))) 'schema-class)))
+
 ;;; 4. Type check at definition
 
 (deftest unknown-slot-type-warns-at-definition
@@ -177,6 +196,14 @@
                        (j boolean)
                        (k (list %known-32) :optional t)))))))
   (ok (null (%type-warnings (lambda () (make-schema nil '((v keyword) (w (vector integer)))))))))
+
+(deftest deftype-slot-types-do-not-warn
+  ;; #46: DEFTYPE names, plain and with arguments, count as known on every Lisp.
+  (eval '(deftype %small-46 () '(integer 0 9)))
+  (eval '(deftype %range-46 (lo hi) `(integer ,lo ,hi)))
+  (ok (null (%type-warnings
+             (lambda ()
+               (make-schema nil '((a %small-46) (b (%range-46 1 5)) (c (list %small-46)))))))))
 
 (deftest forward-reference-warns-then-works
   ;; Fresh names, so a rerun in the same image starts from no class.

@@ -377,7 +377,18 @@ anything else a correctly rounded double-float. NIL beyond double range."
   "True when SPEC is a valid Lisp type specifier."
   #+sbcl (sb-ext:valid-type-specifier-p spec)
   #+ccl (and (ccl:type-specifier-p spec) t)
-  #-(or sbcl ccl)
+  #+abcl
+  ;; TYPEP does not signal on an unknown type here (#46). SYS:NORMALIZE-TYPE
+  ;; (exported) expands DEFTYPEs: known when the head left is a CL type or a class.
+  (handler-case
+      (let* ((n (sys:normalize-type spec))
+             (head (if (consp n) (first n) n)))
+        (and (symbolp head)
+             (or (eq (symbol-package head) (find-package '#:common-lisp))
+                 (find-class head nil))
+             t))
+    (error () nil))
+  #-(or sbcl ccl abcl)
   ;; Probe: may misjudge a DEFTYPE whose SATISFIES predicate errors on NIL.
   (handler-case (progn (typep nil spec) t)
     (error () nil)))
