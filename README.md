@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.6.0** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.7.0** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -99,6 +99,12 @@ Coerced strings never go through the Lisp reader or `intern`:
 - JSON null (`:null`) is a value: still written and validated.
 - Required slots are unchanged: `nil` there is written by `dump` and type-checked by `validate`.
 
+**Accessors (0.7.0, #32):** `(:accessors nil)` in `defschema` defines no default accessors; an explicit `:accessor name` still counts. Slot option `:accessor nil` drops one accessor. A slot without an accessor may be named by a locked symbol (`cl:count`).
+
+**Run-time schemas (0.7.0, #32):** `(make-schema name slots &key superclasses documentation extra key-style tag annotations nil-is-absent)` takes `defschema` slot forms and returns the class; it defines no functions (`:accessor` signals `schema-error`). NAME NIL makes an anonymous class, not in `list-schemas`; pass the class object to `parse` / `dump`. `(remove-schema name)` drops a registered schema and its `find-class` name, `T` or `NIL`; old instances keep working.
+
+**Type check (0.7.0, #32):** a slot type not known at definition (`defschema`, `defclass â€¦ (:metaclass schema-class)`, `make-schema`) signals `schema-type-warning`, a `style-warning` (readers `-schema`, `-slot`, `-type`), once per slot. Forward references stay legal: the class works once the type exists. A handler keeps the definition with `muffle-warning`. SBCL and CCL detect unknown types; ABCL fails open (no warning).
+
 ## Protocol
 
 ```lisp
@@ -132,6 +138,7 @@ Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `num
 
 ## Changes
 
+- 0.7.0 (#32): `defschema` option `(:accessors nil)` and slot `:accessor nil`; `make-schema`, `remove-schema`; `schema-type-warning` for unknown slot types at definition.
 - 0.6.0 (#31): `validate-value`, `value-valid-p` and `schema-unknown-type`: check one value against a bare type.
 - 0.5.0 (#35): class option `(:nil-is-absent t|nil)` and export `schema-nil-is-absent-p`.
 - 0.4.1 (#39): `parse` takes a vector for a `list` / `(list X)` slot without `:coerce`, so `dump` output parses back.
@@ -163,4 +170,3 @@ Facts one format needs beside the shape (protobuf field numbers and encodings, â
 ```
 
 Slot annotations are inherited with the slot; class annotations are not.
-
