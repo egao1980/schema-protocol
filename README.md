@@ -115,7 +115,7 @@ Coerced strings never go through the Lisp reader or `intern`:
 
 **Run-time schemas (0.7.0, #32):** `(make-schema name slots &key superclasses documentation extra key-style tag annotations nil-is-absent)` takes `defschema` slot forms and returns the class; it defines no functions (`:accessor` signals `schema-error`). NAME NIL makes an anonymous class, not in `list-schemas`; pass the class object to `parse` / `dump`. `(remove-schema name)` drops a registered schema and its `find-class` name, `T` or `NIL`; old instances keep working. `(remove-schema 'schema-object)` signals `schema-error` (0.8.0, #47).
 
-**Type check (0.7.0, #32):** a slot type not known at definition (`defschema`, `defclass … (:metaclass schema-class)`, `make-schema`) signals `schema-type-warning`, a `style-warning` (readers `-schema`, `-slot`, `-type`), once per slot. Forward references stay legal: the class works once the type exists. A handler keeps the definition with `muffle-warning`. SBCL and CCL detect unknown types; ABCL fails open (no warning).
+**Type check (0.7.0, #32):** a slot type not known at definition (`defschema`, `defclass … (:metaclass schema-class)`, `make-schema`) signals `schema-type-warning`, a `style-warning` (readers `-schema`, `-slot`, `-type`), once per slot. Forward references stay legal: the class works once the type exists. A handler keeps the definition with `muffle-warning`. SBCL, CCL and ABCL (0.8.0, #46) detect unknown types; other Lisps probe with `typep`.
 
 ## Protocol
 

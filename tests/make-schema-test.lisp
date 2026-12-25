@@ -185,6 +185,14 @@
                        (k (list %known-32) :optional t)))))))
   (ok (null (%type-warnings (lambda () (make-schema nil '((v keyword) (w (vector integer)))))))))
 
+(deftest deftype-slot-types-do-not-warn
+  ;; #46: DEFTYPE names, plain and with arguments, count as known on every Lisp.
+  (eval '(deftype %small-46 () '(integer 0 9)))
+  (eval '(deftype %range-46 (lo hi) `(integer ,lo ,hi)))
+  (ok (null (%type-warnings
+             (lambda ()
+               (make-schema nil '((a %small-46) (b (%range-46 1 5)) (c (list %small-46)))))))))
+
 (deftest forward-reference-warns-then-works
   ;; Fresh names, so a rerun in the same image starts from no class.
   (let ((outer (intern (%fresh-name "%FWD-32")))
