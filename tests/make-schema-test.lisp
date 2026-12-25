@@ -100,6 +100,18 @@
       (ok (equal "Ada" (gethash "firstName" out)))
       (ok (eql 2 (gethash "more" out))))))
 
+(deftest make-schema-nil-is-absent
+  ;; #48: the :nil-is-absent keyword, named and anonymous.
+  (dolist (name '(%ms-nia-48 nil))
+    (let* ((class (make-schema name '((id integer) (note string :optional t))
+                               :nil-is-absent t))
+           (o (parse class '(:id 1 :note nil))))
+      (ok (schema-nil-is-absent-p class))
+      (ok (null (slot-value o 'note)))
+      (ok (not (nth-value 1 (gethash "note" (dump o)))))
+      (ok (validp class o))))
+  (ok (not (schema-nil-is-absent-p (make-schema nil '((id integer)))))))
+
 (deftest make-schema-redefines
   (make-schema '%ms-redef-32 '((a integer)))
   (make-schema '%ms-redef-32 '((b string)))
