@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.8.0** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.9.0** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -97,6 +97,8 @@ Coerced strings never go through the Lisp reader or `intern`:
 
 **Instances:** `validate` / `validp` / `parse` accept an instance only if it is of the requested schema class or a subclass.
 
+**Field hook on sequences (0.9.0, #41):** `parse` calls `(validate-field schema-name slot-name value)` once per field. For a `list`, `vector` or `sequence` slot (with or without an element type) VALUE is the whole parsed container the slot will hold, after its elements: `()` included, never a single element. No call when the field already has an issue (wrong container, length constraint, an element). Elements that are schema instances keep their own fields' hooks. `schema-fail` in the hook reports at the field's path, under the field's restarts. Breaking: methods that expected one element per call now get the container.
+
 **One value, no schema (0.6.0, #31):** `(validate-value type value &key coerce min-length max-length minimum maximum pattern format)` checks VALUE as a slot of TYPE with those options would: same checks, coercion and messages. It returns the parsed value (an instance for a schema type) or signals `schema-validation-error`; issue paths are relative to the value (`nil`, `(1)`, `("x")`) and the slot is `nil` outside a nested schema. A `use-value` restart returns its value unchecked. `value-valid-p` (same arguments) answers `t` / `nil`. A TYPE that names no type signals `schema-unknown-type` (a `schema-error`). No schema class is made and no `validate-field` hook runs for the value itself.
 
 **`t` slots:** `dump` passes conses through with their shape, so an alist or dotted pair reaches the JSON layer as is (0.3.7).
@@ -150,6 +152,7 @@ Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `num
 
 ## Changes
 
+- 0.9.0 (#41): `validate-field` runs once per sequence field with the whole container, never per element. Breaking for methods that expected elements.
 - 0.8.0 (#43, #46, #47, #48): `parse` signals `schema-field-invalid` inside the field restarts; `skip-field` and `use-default` exported; `remove-schema` refuses `schema-object`; ABCL detects unknown slot types.
 - 0.7.0 (#32): `defschema` option `(:accessors nil)` and slot `:accessor nil`; `make-schema`, `remove-schema`; `schema-type-warning` for unknown slot types at definition.
 - 0.6.0 (#31): `validate-value`, `value-valid-p` and `schema-unknown-type`: check one value against a bare type.
