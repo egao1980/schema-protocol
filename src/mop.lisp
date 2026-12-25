@@ -42,6 +42,16 @@
     :documentation "The schema spec SLOT-DEFINITION-TYPE returns. Set after
 the implementation's own initialization, which keeps CL slot type T.")))
 
+(defclass value-options ()
+  ((format :initarg :format :initform nil :reader slot-format)
+   (pattern :initarg :pattern :initform nil :reader slot-pattern)
+   (min-length :initarg :min-length :initform nil :reader slot-min-length)
+   (max-length :initarg :max-length :initform nil :reader slot-max-length)
+   (minimum :initarg :minimum :initform nil :reader slot-minimum)
+   (maximum :initarg :maximum :initform nil :reader slot-maximum)
+   (element-type :initform nil :reader slot-element-type))
+  (:documentation "Slot options for VALIDATE-VALUE: the constraint readers of a slot, with no class behind them."))
+
 (defclass schema-class (standard-class)
   ((extra :initarg :extra :initform nil :accessor schema-class-extra)
    (key-style :initarg :key-style :initform nil :accessor schema-class-key-style)
