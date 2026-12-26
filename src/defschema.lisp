@@ -62,7 +62,9 @@ explicit :ACCESSOR NAME still counts, :ACCESSOR NIL never defines one."
       (when (and has-default (not optional) (not required))
         (setf optional t
               filtered (list* :optional t filtered)))
-      `(,name :type ,type
+      ;; :SCHEMA-TYPE, not :TYPE: CCL warns at expansion about a :TYPE that is
+      ;; no CL type, such as (list string) (#53).
+      `(,name :schema-type ,type
         :initarg ,initarg
         ,@(when accessor `(:accessor ,accessor))
         ,@(cond
