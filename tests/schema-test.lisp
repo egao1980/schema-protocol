@@ -640,3 +640,14 @@
   (ok (equal '("x") (slot-value (parse '%rt-list (%ht "names" #("x"))) 'names)))
   (ok (null (slot-value (parse '%rt-list (%ht "names" #())) 'names)))
   (ok (signals (parse '%rt-list (%ht "names" "ab")) 'schema-validation-error)))
+
+(deftest a-schema-type-compiles-without-a-warning
+  ;; CCL checks a DEFCLASS slot's :TYPE at expansion (#53)
+  (let ((warnings '()))
+    (handler-bind ((style-warning #'muffle-warning)
+                   (warning (lambda (w) (push (princ-to-string w) warnings) (muffle-warning w))))
+      (compile nil '(lambda ()
+                     (defschema %compiled-types ()
+                       (names (list string))
+                       (size (or null (integer 1 9)) :optional t)))))
+    (ok (null warnings) (format nil "warnings: ~S" warnings))))

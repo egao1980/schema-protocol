@@ -118,6 +118,14 @@ initforms. Elsewhere every option is bound already and this does nothing."
                                      slot-names &rest initargs)
   (%init-unbound-slot-options slot slot-names initargs))
 
+(defmethod initialize-instance :around ((slot schema-direct-slot-definition)
+                                        &rest initargs
+                                        &key (schema-type nil schema-type-p))
+  "DEFSCHEMA writes a slot's type as :SCHEMA-TYPE; the slot keeps it as its :TYPE."
+  (if schema-type-p
+      (apply #'call-next-method slot :type schema-type initargs)
+      (call-next-method)))
+
 (defmethod shared-initialize :after ((slot schema-effective-slot-definition)
                                      slot-names &rest initargs)
   (%init-unbound-slot-options slot slot-names initargs))
