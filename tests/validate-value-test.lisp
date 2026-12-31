@@ -57,6 +57,25 @@
   (ok (equal "$ev" (validate-value 'string "$ev" :format :mx-event-id)))
   (ok (%vv-issues 'string 5 :format :mx-event-id)))
 
+;; #65
+(deftest-parametrize validate-value-literals
+    ((type good bad)
+     :rows '(((member "x" "y") ("x" :x) ("X" "z" nil))
+             ((eql "x") ("x") ("X" :null))
+             ((member :click) (:click "click" "CLICK") ("clic" nil))
+             ((eql :click) (:click "Click") ("clic"))
+             ((member nil) (nil) (t :null "nil" "NIL"))
+             ((member "a" nil) ("a" nil) (t "nil"))
+             ((eql nil) (nil) (t "nil"))
+             ((member t) (t) (nil "t"))
+             ((eql :null) (:null) ("null" nil))
+             ((member :null) (:null) ("null"))
+             ((member "null" "t" "nil") ("null" "t" "nil") (:null t nil))))
+  (dolist (value good)
+    (ok (value-valid-p type value) (format nil "~S accepts ~S" type value)))
+  (dolist (value bad)
+    (ok (not (value-valid-p type value)) (format nil "~S refuses ~S" type value))))
+
 (deftest validate-value-sequences
   ;; Lengths apply to the container (#14); element issues carry the index.
   (ok (equal '((nil "sequence length must be >= 3" (1 2) nil))

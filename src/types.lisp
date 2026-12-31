@@ -196,7 +196,7 @@ as in JSON Schema: any string has it (#56)."
       (:keyword (keywordp value))
       (:symbol (symbolp value))
       (:hash-table (hash-table-p value))
-      (:member (not (null (member-canonical spec value))))
+      (:member (nth-value 1 (member-canonical spec value)))
       (:enum (not (null (enum-canonical spec value))))
       (:eql (or (typep value spec)
                 (tag-matches-p (second spec) value)))
@@ -352,8 +352,8 @@ anything else a correctly rounded double-float. NIL beyond double range."
           (values (intern (symbol-name value) :keyword) t))
          (t (values value nil))))
       ((eq kind :member)
-       (let ((canon (member-canonical spec value)))
-         (if canon (values canon t) (values value nil))))
+       (multiple-value-bind (canon found) (member-canonical spec value)
+         (if found (values canon t) (values value nil))))
       ((eq kind :enum)
        (let ((canon (enum-canonical spec value)))
          (if canon (values canon t) (values value nil))))
@@ -372,25 +372,23 @@ anything else a correctly rounded double-float. NIL beyond double range."
       (t (values value nil)))))
 
 (defun member-canonical (spec value)
-  "VALUE → the matching MEMBER element, or NIL. Keywords accept any-case names."
-  (let ((members (type-args spec)))
-    (cond
-      ((member value members :test #'eql) value)
-      ((or (stringp value) (symbolp value))
-       (find value members :test #'string-equal))
-      (t nil))))
+  "VALUE → the matching MEMBER element and T, or NIL and NIL. An equal element
+   first, then the one TAG-MATCHES-P takes: keywords accept any-case names."
+  (let* ((members (type-args spec))
+         (found (or (member value members :test #'equal)
+                    (member value members :test (lambda (v m) (tag-matches-p m v))))))
+    (values (first found) (and found t))))
 
 (defun tag-matches-p (expected got)
-  (or (eql expected got)
-      (equal expected got)
-      (and (symbolp expected) (symbolp got)
-           (string-equal (symbol-name expected) (symbol-name got)))
-      (and (symbolp expected) (stringp got)
-           (string-equal (symbol-name expected) got))
-      (and (stringp expected) (stringp got)
-           (string-equal expected got))
-      (and (stringp expected) (symbolp got)
-           (string-equal expected (symbol-name got)))))
+  "True when GOT names EXPECTED. Equal values match, and a symbol matches a symbol
+   or string with its name in any case. Two strings match only when equal; NIL, T
+   and :NULL are false, true and null, not names (#65)."
+  (flet ((name-p (x) (and (symbolp x) (not (member x '(nil t :null))))))
+    (or (equal expected got)
+        (and (or (name-p expected) (name-p got))
+             (or (name-p expected) (stringp expected))
+             (or (name-p got) (stringp got))
+             (string-equal expected got)))))
 
 (defun sequence-element-type (spec slot)
   (or (and slot (slot-element-type slot))
