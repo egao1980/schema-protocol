@@ -374,8 +374,8 @@ default does nothing.")
            (return-from parse-value value))
          (setf value canon)))
       (:member
-       (let ((canon (member-canonical spec value)))
-         (unless canon
+       (multiple-value-bind (canon found) (member-canonical spec value)
+         (unless found
            (record-issue path (format nil "expected ~S" spec)
                          :value value
                          :slot (%issue-slot schema slot))
