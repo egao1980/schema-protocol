@@ -116,6 +116,20 @@ default does nothing.")
      (error 'schema-error
             :message (format nil "cannot parse ~S as an object" (type-of source))))))
 
+(defun %object-source-p (source)
+  "True when TABLE-FROM-SOURCE can read SOURCE: a hash table, plist or alist
+   whose keys STRINGIFY-KEY takes."
+  (flet ((key-p (key) (typep key '(or string symbol character))))
+    (cond
+      ((hash-table-p source)
+       (loop for key being the hash-keys of source always (key-p key)))
+      ((or (not (listp source)) (cdr (last source))) nil)
+      ((consp (first source))
+       (every (lambda (pair) (and (listp pair) (key-p (car pair)))) source))
+      (t
+       (and (evenp (length source))
+            (loop for (key) on source by #'cddr always (key-p key)))))))
+
 (defun %aliases-list (aliases)
   (cond
     ((null aliases) nil)
@@ -291,6 +305,11 @@ default does nothing.")
      value)
     ((and (symbolp spec) (typep value spec))
      (validate spec value)
+     value)
+    ((not (or (%object-source-p value)
+              (schema-class-p (class-of value))))
+     ;; An issue, not an error: PARSE-OR goes on to its next alternative (#59).
+     (record-issue path (format nil "expected ~S" spec) :value value)
      value)
     (t
      (let ((*schema-path* (append *schema-path* (normalize-path path)))
