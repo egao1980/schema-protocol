@@ -18,6 +18,27 @@
 (defschema %nested-list-59 ()
   (boxes (list %or-box-59)))
 
+;; Checks of their own that signal at once (SCHEMA-FAIL), one per hook.
+(defschema %or-even-59 ()
+  (v integer))
+
+(defmethod validate-object :after ((object %or-even-59))
+  (when (oddp (slot-value object 'v))
+    (schema-fail '("v") "must be even")))
+
+(defschema %or-small-59 ()
+  (v integer))
+
+(defmethod validate-field ((schema (eql '%or-small-59)) (slot (eql 'v)) value)
+  (when (< 100 value)
+    (schema-fail '("v") "must be small")))
+
+(defschema %or-any-59 ()
+  (v integer))
+
+(defschema %or-check-slot-59 ()
+  (x (or %or-even-59 %or-any-59)))
+
 (deftest-parametrize or-schema-accepts-the-other-type
     ((type value)
      ('integer 3)
@@ -87,6 +108,29 @@
   (ok (eql 3 (slot-value (parse '%or-slot-59 (%ht "v" 3)) 'v)))
   (ok (validp '%or-slot-59 (%ht "v" (%ht "a" 1))))
   (ng (validp '%or-slot-59 (%ht "v" "x"))))
+
+(deftest-parametrize or-schema-check-that-signals
+    ((spec n type)
+     ('(or %or-even-59 %or-any-59) 3 '%or-any-59)
+     ('(or %or-even-59 %or-any-59) 4 '%or-even-59)
+     ('(or %or-any-59 %or-even-59) 3 '%or-any-59)
+     ('(or %or-small-59 %or-any-59) 101 '%or-any-59)
+     ('(or (or %or-even-59 %or-small-59) %or-any-59) 101 '%or-any-59))
+  (ok (typep (validate-value spec (%ht "v" n)) type)))
+
+(deftest or-schema-check-that-signals-slot-and-none
+  (ok (typep (slot-value (parse '%or-check-slot-59 (%ht "x" (%ht "v" 3))) 'x)
+             '%or-any-59))
+  (testing "no alternative left: one issue"
+    (ok (equal '((nil "expected one of (OR %OR-EVEN-59 STRING)"))
+               (mapcar (lambda (issue) (subseq issue 0 2))
+                       (%vv-issues '(or %or-even-59 string) (%ht "v" 3))))))
+  (testing "outside an (or ...) the check signals as before"
+    (ok (equal '((("v") "must be even" nil nil))
+               (%vv-issues '%or-even-59 (%ht "v" 3)))))
+  (testing "a mistake in the schema is no mismatch"
+    (ok (signals (validate-value '(or %or-any-59 %no-such-type-59) (%ht "v" 3))
+                 'schema-unknown-type))))
 
 (defun %parse-issues-59 (schema source)
   "Issues of (PARSE SCHEMA SOURCE) as (path message value), or :NONE."

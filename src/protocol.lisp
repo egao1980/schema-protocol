@@ -167,9 +167,12 @@ default does nothing.")
                  value))
     (let ((*schema-issues* nil)
           (*schema-trial* t))
-      (let ((got (parse-value alt value schema slot path :coerce coerce)))
-        (unless *schema-issues*
-          (return got))))))
+      (handler-case
+          (let ((got (parse-value alt value schema slot path :coerce coerce)))
+            (unless *schema-issues*
+              (return got)))
+        ;; A hook's own check that signals (SCHEMA-FAIL): no match either (#59).
+        (schema-validation-error () nil)))))
 
 (defun parse-seq (spec value schema slot path &key coerce)
   (let* ((kind (type-kind spec))
