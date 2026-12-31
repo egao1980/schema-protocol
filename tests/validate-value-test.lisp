@@ -52,6 +52,11 @@
              (%vv-issues 'string "ab" :min-length 3
                          :pattern (lambda (s) (declare (ignore s)) nil)))))
 
+;; #56
+(deftest validate-value-unknown-format
+  (ok (equal "$ev" (validate-value 'string "$ev" :format :mx-event-id)))
+  (ok (%vv-issues 'string 5 :format :mx-event-id)))
+
 (deftest validate-value-sequences
   ;; Lengths apply to the container (#14); element issues carry the index.
   (ok (equal '((nil "sequence length must be >= 3" (1 2) nil))

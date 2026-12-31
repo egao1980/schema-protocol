@@ -113,14 +113,17 @@
        (or (find #\T string) (find #\Space string))))
 
 (defun check-format (format value)
+  "Whether VALUE is a string in FORMAT. A format not known here is an annotation,
+as in JSON Schema: any string has it (#56)."
   (if (null format)
       t
       (and (stringp value)
-           (ecase format
+           (case format
              (:email (%valid-email-p value))
              (:uri (%valid-uri-p value))
              (:uuid (%valid-uuid-p value))
-             ((:date-time :datetime) (%valid-date-time-p value))))))
+             ((:date-time :datetime) (%valid-date-time-p value))
+             (t t)))))
 
 (defun check-pattern (pattern value)
   (cond
