@@ -138,6 +138,7 @@
    #:schema-field-invalid
    #:schema-field-invalid-issue
    #:skip-field
-   #:use-default))
+   #:use-default
+   #:validate-object-as))
 
 (in-package #:schema-protocol)
