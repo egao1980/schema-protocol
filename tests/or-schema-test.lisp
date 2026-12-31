@@ -132,6 +132,17 @@
     (ok (signals (validate-value '(or %or-any-59 %no-such-type-59) (%ht "v" 3))
                  'schema-unknown-type))))
 
+;; #62: every alternative's check refuses; the issue names the alternatives.
+(deftest-parametrize or-schema-every-check-signals
+    ((spec message)
+     ('(or %or-even-59 %or-small-59)
+      "expected one of (OR %OR-EVEN-59 %OR-SMALL-59)")
+     ('(or %or-small-59 %or-even-59)
+      "expected one of (OR %OR-SMALL-59 %OR-EVEN-59)"))
+  (let ((issues (%vv-issues spec (%ht "v" 101))))
+    (ok (= 1 (length issues)))
+    (ok (equal message (second (first issues))))))
+
 (defun %parse-issues-59 (schema source)
   "Issues of (PARSE SCHEMA SOURCE) as (path message value), or :NONE."
   (handler-case (progn (parse schema source) :none)
