@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.10.1** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.10.2** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -163,6 +163,7 @@ Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `num
 
 ## Changes
 
+- 0.10.2 (#59): an alternative of `(or …)` whose own check signals `schema-validation-error` (`schema-fail` in `validate-object` or `validate-field`) does not match; the next one is tried. It used to end the parse.
 - 0.10.1 (#59): a nested value that is no object is an issue with its path, no longer a `schema-error` that ends the parse. `(or SCHEMA integer)` accepts `3`; `validate-value` of a schema type signals `schema-validation-error` for it and `value-valid-p` answers NIL.
 - 0.10.0 (#58): new generic `validate-object-as`: checks of the class the caller named, for example of a tagged union.
 - 0.9.3 (#56): an unknown `:format` is an annotation; it used to signal `case-failure` in `parse`.
