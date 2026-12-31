@@ -1,5 +1,5 @@
 (defsystem "schema-protocol"
-  :version "0.9.3"
+  :version "0.10.0"
   :description "CLOS schema protocol for cl-stack — interchange models, validation, nested schemas"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -29,7 +29,8 @@
                (:file "validate-value-test")
                (:file "make-schema-test")
                (:file "field-restart-test")
-               (:file "validate-field-container-test"))
+               (:file "validate-field-container-test")
+               (:file "validate-object-as-test"))
   :perform (test-op (o c)
              (unless (symbol-call :rove :run c)
                (error "tests failed for ~A" (component-name c)))))

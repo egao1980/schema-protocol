@@ -76,6 +76,17 @@ called when the field already has an issue (wrong container, length, element).")
   (:method ((object standard-object))
     object))
 
+(defgeneric validate-object-as (schema object)
+  (:documentation "Checks of the class the caller named. PARSE and VALIDATE call it once for
+each object, right after VALIDATE-OBJECT, with SCHEMA the class object they were
+given, or the one of the slot or element type for a nested value. For a tagged
+union that is the union, while OBJECT is an instance of a variant; a variant
+parsed on its own gets the variant. Report with SCHEMA-ISSUE; the value is
+ignored. Specialize SCHEMA on SCHEMA-CLASS or (EQL (FIND-CLASS 'NAME)). The
+default does nothing.")
+  (:method ((schema schema-class) (object standard-object))
+    nil))
+
 (defun stringify-key (key)
   (etypecase key
     (string key)
@@ -392,7 +403,7 @@ called when the field already has an issue (wrong container, length, element).")
   (member (type-kind (normalize-type-spec (slot-definition-type slot)))
           '(:vector :list :sequence)))
 
-(defun %parse-object (schema source &key coerce extra)
+(defun %parse-object (schema source &key coerce extra (named (schema-of schema)))
     (let* ((class (schema-of schema))
          (policy (%class-option (or extra (schema-extra-policy class))))
          (table (table-from-source source))
@@ -406,7 +417,7 @@ called when the field already has an issue (wrong container, length, element).")
         (return-from %parse-object (make-instance class)))
       (when (and resolved (not (eq resolved class)))
         (return-from %parse-object
-          (%parse-object resolved source :coerce coerce :extra extra)))
+          (%parse-object resolved source :coerce coerce :extra extra :named named)))
       (when resolved
         (setf class resolved)))
     (let ((nil-absent (schema-nil-is-absent-p class)))
@@ -471,6 +482,7 @@ called when the field already has an issue (wrong container, length, element).")
       (when (eq policy :allow)
         (setf (schema-extras obj) extras))
       (validate-object obj)
+      (validate-object-as named obj)
       obj)))
 
 (defun parse (schema source &key (coerce nil) (extra nil extra-p) format)
@@ -493,7 +505,7 @@ called when the field already has an issue (wrong container, length, element).")
             (prog1 (body)
               (%raise-issues)))))))
 
-(defun %validate-instance (object)
+(defun %validate-instance (object named)
   (let* ((class (schema-of object))
          (nil-absent (schema-nil-is-absent-p class)))
     (finalize-schema class)
@@ -515,7 +527,7 @@ called when the field already has an issue (wrong container, length, element).")
                     (record-issue path (format nil "expected ~S" spec) :value v :slot name))
                   (when (typep v spec)
                     (let ((*schema-path* (append *schema-path* path)))
-                      (%validate-instance v))))
+                      (%validate-instance v (schema-of spec)))))
                  ((:vector :list :sequence)
                   (if (schema-typep v spec)
                       (dolist (msg (check-constraints slot v))
@@ -527,13 +539,14 @@ called when the field already has an issue (wrong container, length, element).")
                             for i from 0
                             do (when (typep item elt)
                                  (let ((*schema-path* (append *schema-path* path (list i))))
-                                   (%validate-instance item)))))))
+                                   (%validate-instance item (schema-of elt))))))))
                  (t
                   (unless (schema-typep v spec)
                     (record-issue path (format nil "expected ~S" spec) :value v :slot name))
                   (dolist (msg (check-constraints slot v))
                     (record-issue path msg :value v :slot name))))))))))
     (validate-object object)
+    (validate-object-as named object)
     object))
 
 (defun validate (schema value &key coerce extra format)
@@ -546,7 +559,7 @@ called when the field already has an issue (wrong container, length, element).")
               ;; An instance must be of SCHEMA or a subclass before its slots count.
               (let ((class (schema-of schema)))
                 (if (typep value class)
-                    (%validate-instance value)
+                    (%validate-instance value class)
                     (progn
                       (record-issue nil (format nil "expected an instance of ~S, got ~S"
                                                 (class-name class) (type-of value))

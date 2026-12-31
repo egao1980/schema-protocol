@@ -6,7 +6,7 @@ JSON Schema parse/emit lives in [`schema-protocol-json`](https://github.com/egao
 
 | System | Role | OCI |
 |--------|------|-----|
-| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.9.3** |
+| `schema-protocol` (`stack-schema`) | Metaclass + `defschema` + parse/validate/dump | **0.10.0** |
 
 Wire codecs stay in [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) / [`json-protocol`](https://github.com/egao1980/json-protocol). This package owns **shape + constraints**, not bytes.
 
@@ -99,6 +99,16 @@ Coerced strings never go through the Lisp reader or `intern`:
 
 **Field hook on sequences (0.9.0, #41):** `parse` calls `(validate-field schema-name slot-name value)` once per field. For a `list`, `vector` or `sequence` slot (with or without an element type) VALUE is the whole parsed container the slot will hold, after its elements: `()` included, never a single element. No call when the field already has an issue (wrong container, length constraint, an element). Elements that are schema instances keep their own fields' hooks. `schema-fail` in the hook reports at the field's path, under the field's restarts. Breaking: methods that expected one element per call now get the container.
 
+**Checks of the named class (0.10.0, #58):** `validate-object` sees the object only. For a tagged union that is an instance of the variant, so a check that belongs to the union cannot live there: it would also run for a variant parsed on its own. `parse` and `validate` therefore call `(validate-object-as schema object)` once per object, right after `validate-object`. SCHEMA is the class object the caller named, or the one of the slot / element type for a nested value: the union for a value parsed as the union, the variant for a variant parsed on its own. Only the named class is passed, not unions in between. Report with `schema-issue`; the value is ignored; the default does nothing.
+
+```lisp
+(defmethod stack-schema:validate-object-as :after
+    ((schema (eql (find-class 'shape))) object)
+  (when (and (typep object 'circ) (minusp (slot-value object 'r)))
+    (stack-schema:schema-issue 'r "a shape has no negative radius")))
+```
+
+A second generic and not a second argument of `validate-object`: another lambda list breaks every method that exists. SCHEMA is the class and not its name, as in `validate-field`, because an anonymous class (`make-schema nil`) has no name.
 **One value, no schema (0.6.0, #31):** `(validate-value type value &key coerce min-length max-length minimum maximum pattern format)` checks VALUE as a slot of TYPE with those options would: same checks, coercion and messages. It returns the parsed value (an instance for a schema type) or signals `schema-validation-error`; issue paths are relative to the value (`nil`, `(1)`, `("x")`) and the slot is `nil` outside a nested schema. A `use-value` restart returns its value unchecked. `value-valid-p` (same arguments) answers `t` / `nil`. A TYPE that names no type signals `schema-unknown-type` (a `schema-error`). No schema class is made and no `validate-field` hook runs for the value itself.
 
 **`t` slots:** `dump` passes conses through with their shape, so an alist or dotted pair reaches the JSON layer as is (0.3.7).
@@ -135,6 +145,7 @@ Coerced strings never go through the Lisp reader or `intern`:
 (defgeneric arrow-schema (schema &key))        ; (emit-schema schema :format :arrow)
 (defgeneric avro-schema (schema &key))         ; (emit-schema schema :format :avro)
 (defgeneric validate-object (object))          ; :after methods
+(defgeneric validate-object-as (schema object)) ; checks of the class the caller named
 (defgeneric validate-field (schema-name slot-name value))
 (defgeneric coerce-field (schema-name slot-name value))
 (defgeneric dump-field (schema-name slot-name value)) ; one call per slot DUMP writes
@@ -152,6 +163,7 @@ Bound messages (0.2.4, #16): `number must be >= 1`, `number must be <= 10`, `num
 
 ## Changes
 
+- 0.10.0 (#58): new generic `validate-object-as`: checks of the class the caller named, for example of a tagged union.
 - 0.9.3 (#56): an unknown `:format` is an annotation; it used to signal `case-failure` in `parse`.
 - 0.9.1 (#50): `:coerce t` rounds subnormal decimals correctly on ABCL (`"4.9e-324"` was `0.0d0`).
 - 0.9.0 (#41): `validate-field` runs once per sequence field with the whole container, never per element. Breaking for methods that expected elements.
