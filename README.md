@@ -109,6 +109,7 @@ Coerced strings never go through the Lisp reader or `intern`:
 ```
 
 A second generic and not a second argument of `validate-object`: another lambda list breaks every method that exists. SCHEMA is the class and not its name, as in `validate-field`, because an anonymous class (`make-schema nil`) has no name.
+
 **One value, no schema (0.6.0, #31):** `(validate-value type value &key coerce min-length max-length minimum maximum pattern format)` checks VALUE as a slot of TYPE with those options would: same checks, coercion and messages. It returns the parsed value (an instance for a schema type) or signals `schema-validation-error`; issue paths are relative to the value (`nil`, `(1)`, `("x")`) and the slot is `nil` outside a nested schema. A `use-value` restart returns its value unchecked. `value-valid-p` (same arguments) answers `t` / `nil`. A TYPE that names no type signals `schema-unknown-type` (a `schema-error`). No schema class is made and no `validate-field` hook runs for the value itself.
 
 **`t` slots:** `dump` passes conses through with their shape, so an alist or dotted pair reaches the JSON layer as is (0.3.7).
